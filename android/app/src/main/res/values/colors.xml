@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 页面背景，与 Dart 侧 AppPalette.bg 一致 -->
+    <color name="app_bg">#171411</color>
+</resources>

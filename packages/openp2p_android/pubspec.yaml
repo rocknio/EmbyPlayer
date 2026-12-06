@@ -1,0 +1,24 @@
+name: openp2p_android
+description: 内嵌 OpenP2P 节点（官方 gomobile AAR），在独立进程里运行并建立端口转发。
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+  flutter: '>=3.47.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.songyaning.openp2p_android
+        pluginClass: Openp2pAndroidPlugin

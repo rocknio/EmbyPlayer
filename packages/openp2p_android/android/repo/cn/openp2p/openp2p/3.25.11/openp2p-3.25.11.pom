@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- 手写的最小 POM：仓库里只有这一个产物（OpenP2P 官方 gomobile AAR），不传递任何依赖。 -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>cn.openp2p</groupId>
+  <artifactId>openp2p</artifactId>
+  <version>3.25.11</version>
+  <packaging>aar</packaging>
+  <name>OpenP2P</name>
+  <description>OpenP2P client, gomobile binding for Android (official release artifact)</description>
+  <url>https://github.com/openp2p-cn/OpenP2P</url>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://github.com/openp2p-cn/OpenP2P/blob/master/LICENSE</url>
+    </license>
+  </licenses>
+</project>

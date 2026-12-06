@@ -1,0 +1,97 @@
+package com.songyaning.embyplayer
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private var labChannel: MethodChannel? = null
+    private var systemChannel: MethodChannel? = null
+
+    /** 等着通知权限结果的那次调用。 */
+    private var notificationResult: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        // 系统层的小事：通知权限。节点是前台服务，Android 13 起通知要用户授权才看得见
+        systemChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestNotifications" -> requestNotifications(result)
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        // 技术验证页的自动化入口：把 `adb shell am start` 带上的 `lab_*` 启动参数交给 Dart 侧，
+        // 这样切换测试场景不需要重新构建安装。
+        labChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LAB_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getLaunchArgs" -> result.success(labArgs(intent))
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // launchMode 是 singleTop：App 已在前台时再次 am start 走这里，直接把新参数推给 Dart 侧
+        setIntent(intent)
+        labChannel?.invokeMethod("launchArgs", labArgs(intent))
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        labChannel?.setMethodCallHandler(null)
+        labChannel = null
+        systemChannel?.setMethodCallHandler(null)
+        systemChannel = null
+        notificationResult = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    /** 申请通知权限，结果通过 [onRequestPermissionsResult] 回给 Dart 侧：现在是否已授权。 */
+    private fun requestNotifications(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        notificationResult = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATIONS) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        notificationResult?.success(granted)
+        notificationResult = null
+    }
+
+    /** 只取 `lab_` 前缀、且标准消息编解码器认得的基本类型，免得把系统塞进来的复杂数据带过通道。 */
+    private fun labArgs(intent: Intent?): Map<String, Any?> {
+        val extras: Bundle = intent?.extras ?: return emptyMap()
+        return buildMap {
+            for (key in extras.keySet()) {
+                if (!key.startsWith("lab_")) continue
+                when (val value = extras.get(key)) {
+                    null, is String, is Boolean, is Int, is Long, is Double -> put(key, value)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val LAB_CHANNEL = "embyplayer/lab"
+        const val SYSTEM_CHANNEL = "embyplayer/system"
+        const val REQUEST_NOTIFICATIONS = 7301
+    }
+}
