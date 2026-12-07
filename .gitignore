@@ -49,3 +49,5 @@ app.*.map.json
 
 # 开发助手的本机状态（计划文件等），不属于工程
 /.zcode/
+# 会话分享导入的原始数据（.zcode-share/{shareId}/shared-conversation.json）
+/.zcode-share/
