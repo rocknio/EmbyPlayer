@@ -14,6 +14,8 @@ class HomeNetworkSettings {
     this.localPort = defaultLocalPort,
     this.lunaPort = defaultLunaPort,
     this.lunaLocalPort = defaultLunaLocalPort,
+    this.openListPort = defaultOpenListPort,
+    this.openListLocalPort = defaultOpenListLocalPort,
     this.shareBandwidthMbps = defaultShareBandwidthMbps,
     this.manualLanBase,
   });
@@ -35,6 +37,13 @@ class HomeNetworkSettings {
   final int lunaPort;
   final int lunaLocalPort;
 
+  /// 家里 OpenList 的端口和本机转发端口。
+  ///
+  /// 和 OpenListPlayer 约定好的默认值：两个 App 同 token、同一种转发清单，
+  /// 谁先起来谁建隧道，另一个直接用，不必各起一个节点。
+  final int openListPort;
+  final int openListLocalPort;
+
   /// 给别人的节点共享多少带宽。
   final int shareBandwidthMbps;
 
@@ -46,6 +55,8 @@ class HomeNetworkSettings {
   static const int defaultLocalPort = 18096;
   static const int defaultLunaPort = 3000;
   static const int defaultLunaLocalPort = 13000;
+  static const int defaultOpenListPort = 5244;
+  static const int defaultOpenListLocalPort = 15244;
   static const int defaultShareBandwidthMbps = 10;
 
   bool get hasToken => openP2pToken.isNotEmpty;
@@ -74,6 +85,8 @@ class HomeNetworkSettings {
     int? localPort,
     int? lunaPort,
     int? lunaLocalPort,
+    int? openListPort,
+    int? openListLocalPort,
     int? shareBandwidthMbps,
     Uri? manualLanBase,
     bool clearManualLanBase = false,
@@ -85,6 +98,8 @@ class HomeNetworkSettings {
     localPort: localPort ?? this.localPort,
     lunaPort: lunaPort ?? this.lunaPort,
     lunaLocalPort: lunaLocalPort ?? this.lunaLocalPort,
+    openListPort: openListPort ?? this.openListPort,
+    openListLocalPort: openListLocalPort ?? this.openListLocalPort,
     shareBandwidthMbps: shareBandwidthMbps ?? this.shareBandwidthMbps,
     manualLanBase: clearManualLanBase
         ? null
@@ -92,7 +107,10 @@ class HomeNetworkSettings {
   );
 
   /// 转成启动节点用的配置；token 或节点名不合法时返回 null。
-  OpenP2PNodeConfig? toNodeConfig() {
+  ///
+  /// [skipLocalPorts]：本机已经被别人占着的端口（另一个 App 的节点已经在转发）。
+  /// 这些转发这一轮就不建了——端口绑不上会让节点启动失败或刷错误日志。
+  OpenP2PNodeConfig? toNodeConfig({Set<int> skipLocalPorts = const {}}) {
     // token 是从网页或聊天软件复制来的，可能带着看不见的空白字符
     final token = OpenP2PNodeConfig.normalizeToken(openP2pToken);
     if (!OpenP2PNodeConfig.isValidToken(token)) return null;
@@ -103,20 +121,30 @@ class HomeNetworkSettings {
       token: token,
       nodeName: name,
       shareBandwidthMbps: shareBandwidthMbps,
+      // 家里同一台机器上的几个服务各占一条转发。这份清单和 OpenListPlayer 约定的一致：
+      // 两个 App 谁先起来谁建全量的隧道，另一个探测到端口能用就直接借
       forwards: [
-        // 家里同一台机器上的两个服务各占一条转发
-        OpenP2PForward(
-          appName: 'emby',
-          srcPort: localPort,
-          peerNode: peer,
-          dstPort: embyPort,
-        ),
-        OpenP2PForward(
-          appName: 'lunatv',
-          srcPort: lunaLocalPort,
-          peerNode: peer,
-          dstPort: lunaPort,
-        ),
+        if (!skipLocalPorts.contains(localPort))
+          OpenP2PForward(
+            appName: 'emby',
+            srcPort: localPort,
+            peerNode: peer,
+            dstPort: embyPort,
+          ),
+        if (!skipLocalPorts.contains(lunaLocalPort))
+          OpenP2PForward(
+            appName: 'lunatv',
+            srcPort: lunaLocalPort,
+            peerNode: peer,
+            dstPort: lunaPort,
+          ),
+        if (!skipLocalPorts.contains(openListLocalPort))
+          OpenP2PForward(
+            appName: 'openlist',
+            srcPort: openListLocalPort,
+            peerNode: peer,
+            dstPort: openListPort,
+          ),
       ],
     );
   }
@@ -132,6 +160,8 @@ class HomeNetworkSettings {
           other.localPort == localPort &&
           other.lunaPort == lunaPort &&
           other.lunaLocalPort == lunaLocalPort &&
+          other.openListPort == openListPort &&
+          other.openListLocalPort == openListLocalPort &&
           other.shareBandwidthMbps == shareBandwidthMbps &&
           other.manualLanBase == manualLanBase;
 
@@ -144,6 +174,8 @@ class HomeNetworkSettings {
     localPort,
     lunaPort,
     lunaLocalPort,
+    openListPort,
+    openListLocalPort,
     shareBandwidthMbps,
     manualLanBase,
   );
@@ -164,6 +196,8 @@ class SetupDraft {
     required this.localPort,
     required this.lunaPort,
     required this.lunaLocalPort,
+    required this.openListPort,
+    required this.openListLocalPort,
     required this.lanBase,
     required this.shareBandwidthMbps,
   });
@@ -180,6 +214,8 @@ class SetupDraft {
   final String localPort;
   final String lunaPort;
   final String lunaLocalPort;
+  final String openListPort;
+  final String openListLocalPort;
 
   /// 家里 Emby 的局域网地址。
   final String lanBase;

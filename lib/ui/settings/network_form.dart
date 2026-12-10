@@ -21,7 +21,7 @@ Future<void> saveNetwork(WidgetRef ref, HomeNetworkSettings network) async {
   if (network.hasToken) await SystemPermissions.requestNotifications();
   await settings.updateNetwork(network);
   // 设置一变节点托管就会按新设置重启；这里再确保一次，对付之前被停掉的情况
-  await nodes.ensureStarted();
+  await nodes.ensureTunnel();
 }
 
 /// 家里网络的配置表单：按「OpenP2P / Emby / LunaTV」分三组。
@@ -52,6 +52,8 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
   late final TextEditingController _localPort;
   late final TextEditingController _lunaPort;
   late final TextEditingController _lunaLocalPort;
+  late final TextEditingController _openListPort;
+  late final TextEditingController _openListLocalPort;
   late final TextEditingController _lanBase;
   late int _shareMbps;
   bool _obscureToken = true;
@@ -76,6 +78,10 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
     _localPort = TextEditingController(text: '${network.localPort}');
     _lunaPort = TextEditingController(text: '${network.lunaPort}');
     _lunaLocalPort = TextEditingController(text: '${network.lunaLocalPort}');
+    _openListPort = TextEditingController(text: '${network.openListPort}');
+    _openListLocalPort = TextEditingController(
+      text: '${network.openListLocalPort}',
+    );
     _lanBase = TextEditingController(
       text: network.manualLanBase?.toString() ?? '',
     );
@@ -106,6 +112,8 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
       _localPort,
       _lunaPort,
       _lunaLocalPort,
+      _openListPort,
+      _openListLocalPort,
       _lanBase,
     ]) {
       controller.dispose();
@@ -167,6 +175,8 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
       localPort: int.parse(_localPort.text),
       lunaPort: int.parse(_lunaPort.text),
       lunaLocalPort: int.parse(_lunaLocalPort.text),
+      openListPort: int.parse(_openListPort.text),
+      openListLocalPort: int.parse(_openListLocalPort.text),
       shareBandwidthMbps: _shareMbps,
       manualLanBase: lanBase.isEmpty ? null : Uri.parse(lanBase),
     );
@@ -332,6 +342,28 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
             decoration: const InputDecoration(
               labelText: 'LunaTV 本机转发端口',
               helperText: '隧道在本机监听的端口，一般不用改',
+            ),
+          ),
+          const SectionLabel('OpenList'),
+          TextFormField(
+            controller: _openListPort,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            validator: _validatePort,
+            decoration: const InputDecoration(
+              labelText: '家里 OpenList 的端口',
+              helperText: '和 OpenListPlayer 共用隧道时用得上，默认 5244',
+            ),
+          ),
+          const SizedBox(height: fieldGap),
+          TextFormField(
+            controller: _openListLocalPort,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            validator: _validatePort,
+            decoration: const InputDecoration(
+              labelText: 'OpenList 本机转发端口',
+              helperText: '和 OpenListPlayer 的默认值一致，先用先建',
             ),
           ),
           const SizedBox(height: 24),

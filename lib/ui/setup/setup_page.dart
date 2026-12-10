@@ -52,6 +52,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
   late final TextEditingController _localPort;
   late final TextEditingController _lunaPort;
   late final TextEditingController _lunaLocalPort;
+  late final TextEditingController _openListPort;
+  late final TextEditingController _openListLocalPort;
   late final TextEditingController _lanBase;
 
   /// 走 OpenP2P（出门也能连）还是只在家里局域网用。
@@ -75,6 +77,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
     'lanBase',
     'lunaPort',
     'lunaLocalPort',
+    'openListPort',
+    'openListLocalPort',
     'nodeName',
   ];
 
@@ -85,6 +89,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
     'lanBase',
     'lunaPort',
     'lunaLocalPort',
+    'openListPort',
+    'openListLocalPort',
     'nodeName',
   ];
 
@@ -132,6 +138,12 @@ class _SetupPageState extends ConsumerState<SetupPage> {
     _lunaLocalPort = TextEditingController(
       text: draft?.lunaLocalPort ?? '${network.lunaLocalPort}',
     );
+    _openListPort = TextEditingController(
+      text: draft?.openListPort ?? '${network.openListPort}',
+    );
+    _openListLocalPort = TextEditingController(
+      text: draft?.openListLocalPort ?? '${network.openListLocalPort}',
+    );
     _lanBase = TextEditingController(
       text: draft?.lanBase ?? network.manualLanBase?.toString() ?? '',
     );
@@ -167,6 +179,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
       _localPort,
       _lunaPort,
       _lunaLocalPort,
+      _openListPort,
+      _openListLocalPort,
       _lanBase,
     ]) {
       controller.dispose();
@@ -198,6 +212,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
     localPort: _localPort.text,
     lunaPort: _lunaPort.text,
     lunaLocalPort: _lunaLocalPort.text,
+    openListPort: _openListPort.text,
+    openListLocalPort: _openListLocalPort.text,
     lanBase: _lanBase.text,
     shareBandwidthMbps: _shareMbps,
   );
@@ -247,6 +263,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
     'lanBase' => _lanBaseError,
     'lunaPort' => _portError(_lunaPort.text),
     'lunaLocalPort' => _portError(_lunaLocalPort.text),
+    'openListPort' => _portError(_openListPort.text),
+    'openListLocalPort' => _portError(_openListLocalPort.text),
     'nodeName' => _nodeNameError,
     _ => null,
   };
@@ -349,6 +367,8 @@ class _SetupPageState extends ConsumerState<SetupPage> {
       localPort: int.parse(_localPort.text),
       lunaPort: int.parse(_lunaPort.text),
       lunaLocalPort: int.parse(_lunaLocalPort.text),
+      openListPort: int.parse(_openListPort.text),
+      openListLocalPort: int.parse(_openListLocalPort.text),
       shareBandwidthMbps: _shareMbps,
       manualLanBase: lanBase.isEmpty ? null : Uri.parse(lanBase),
     );
@@ -713,6 +733,22 @@ class _SetupPageState extends ConsumerState<SetupPage> {
                   label: 'LunaTV 本机转发端口',
                   helper: '隧道在本机监听的端口，一般不用改',
                   error: _portError(_lunaLocalPort.text),
+                ),
+                const SectionLabel('OpenList'),
+                _numberField(
+                  id: 'openListPort',
+                  controller: _openListPort,
+                  label: '家里 OpenList 的端口',
+                  helper: '和 OpenListPlayer 共用隧道时用得上，默认 5244',
+                  error: _portError(_openListPort.text),
+                ),
+                const SizedBox(height: fieldGap),
+                _numberField(
+                  id: 'openListLocalPort',
+                  controller: _openListLocalPort,
+                  label: 'OpenList 本机转发端口',
+                  helper: '和 OpenListPlayer 的默认值一致，先用先建',
+                  error: _portError(_openListLocalPort.text),
                 ),
                 // 共享带宽和本机节点名是 OpenP2P 的事，只在家里局域网用的话用不上
                 if (_tunnelEnabled) ...[

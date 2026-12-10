@@ -142,12 +142,15 @@ void main() {
         await _openAdvanced(tester);
         expect(find.text('Emby'), findsOneWidget);
         expect(find.text('LunaTV'), findsOneWidget);
+        expect(find.text('OpenList'), findsOneWidget);
         expect(find.text('隧道'), findsOneWidget);
         expect(_field('家里 Emby 的端口'), findsOneWidget);
         expect(_field('Emby 本机转发端口'), findsOneWidget);
         expect(_field('家里 Emby 的局域网地址'), findsOneWidget);
         expect(_field('家里 LunaTV 的端口'), findsOneWidget);
         expect(_field('LunaTV 本机转发端口'), findsOneWidget);
+        expect(_field('家里 OpenList 的端口'), findsOneWidget);
+        expect(_field('OpenList 本机转发端口'), findsOneWidget);
         expect(find.text('给别人的节点共享带宽'), findsOneWidget);
         expect(_field('这台设备的节点名（留空自动生成）'), findsOneWidget);
 
@@ -194,7 +197,7 @@ void main() {
         expect(h.node.lastConfig?.token, '1234567890123456789');
         // Emby 和 LunaTV 各一条转发，指向同一台家里节点
         final forwards = h.node.lastConfig?.forwards ?? const [];
-        expect(forwards, hasLength(2));
+        expect(forwards, hasLength(3));
         expect(forwards[0].appName, 'emby');
         expect(forwards[0].srcPort, 18096);
         expect(forwards[0].dstPort, 8096);
@@ -203,6 +206,11 @@ void main() {
         expect(forwards[1].srcPort, 13000);
         expect(forwards[1].dstPort, 3000);
         expect(forwards[1].peerNode, 'NeoSong.Mini');
+        // 和 OpenListPlayer 约定的那条：共用隧道时谁先起谁建全量
+        expect(forwards[2].appName, 'openlist');
+        expect(forwards[2].srcPort, 15244);
+        expect(forwards[2].dstPort, 5244);
+        expect(forwards[2].peerNode, 'NeoSong.Mini');
         // 配置已保存，草稿用不上了
         expect(h.store.loadSetupDraft(), isNull);
       },

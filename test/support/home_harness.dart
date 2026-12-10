@@ -110,6 +110,9 @@ class FakeDiscovery extends EmbyLanDiscovery {
 
   EmbyServerAddress? found;
 
+  /// 局域网里没有 Emby（模拟出门在外）。
+  FakeDiscovery.none() : found = null;
+
   @override
   Future<EmbyServerAddress?> discover({
     Duration timeout = const Duration(seconds: 3),
@@ -205,6 +208,7 @@ class HomeHarness {
     EmbyPublicServerInfo? probeInfo,
     FakeDiscovery? discovery,
     Object? Function(RequestOptions options)? onRequest,
+    PortProbe? portProbe,
     List<Override> overrides = const [],
     Widget Function(Widget home)? app,
   }) async {
@@ -226,6 +230,8 @@ class HomeHarness {
           discovery ?? FakeDiscovery(),
         ),
         dioProvider.overrideWithValue(Dio()..httpClientAdapter = adapter),
+        // 端口探测默认「没人在听」：测试里不去真连 socket
+        localPortProbeProvider.overrideWithValue(portProbe ?? (_) async => false),
         ...overrides,
       ],
     );
@@ -287,6 +293,7 @@ Future<void> withHarness(
   EmbyPublicServerInfo? probeInfo,
   FakeDiscovery? discovery,
   Object? Function(RequestOptions options)? onRequest,
+  PortProbe? portProbe,
   List<Override> overrides = const [],
   Widget Function(Widget home)? app,
   required Future<void> Function(HomeHarness h) body,
@@ -298,6 +305,7 @@ Future<void> withHarness(
     probeInfo: probeInfo,
     discovery: discovery,
     onRequest: onRequest,
+    portProbe: portProbe,
     overrides: overrides,
     app: app,
   );

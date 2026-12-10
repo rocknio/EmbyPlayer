@@ -139,14 +139,20 @@ class NodeManager {
   /// 现在是否需要节点在跑（调用过 [ensureStarted] 且没被停掉）。
   bool get requested => _wanted != null;
 
+  /// 节点进程此刻是不是活着（按最后一次观测）。
+  bool get running => _state.running;
+
   /// 按设置把节点拉起来，已经在跑同样的配置就不动。返回节点现在是否在跑。
   ///
   /// 节点是前台服务，只能在 App 处于前台时启动；失败会记在 `lastError` 里，
   /// 回到前台时再调一次即可。没配置 token（或 token 不合法）时不启动，返回 false。
-  Future<bool> ensureStarted(HomeNetworkSettings network) {
+  Future<bool> ensureStarted(
+    HomeNetworkSettings network, {
+    Set<int> skipLocalPorts = const {},
+  }) {
     _wanted = network;
     return _serialize(() async {
-      final config = network.toNodeConfig();
+      final config = network.toNodeConfig(skipLocalPorts: skipLocalPorts);
       if (config == null) {
         await _stopLocked();
         return false;

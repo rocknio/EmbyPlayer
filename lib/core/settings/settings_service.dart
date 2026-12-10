@@ -15,6 +15,8 @@ class SettingsService {
   static const _kLocalPort = 'home.local_port';
   static const _kLunaPort = 'home.luna_port';
   static const _kLunaLocalPort = 'home.luna_local_port';
+  static const _kOpenListPort = 'home.openlist_port';
+  static const _kOpenListLocalPort = 'home.openlist_local_port';
   static const _kShareMbps = 'home.share_mbps';
   static const _kManualLan = 'home.manual_lan_base';
 
@@ -46,6 +48,12 @@ class SettingsService {
       lunaLocalPort:
           _prefs.getInt(_kLunaLocalPort) ??
           HomeNetworkSettings.defaultLunaLocalPort,
+      openListPort:
+          _prefs.getInt(_kOpenListPort) ??
+          HomeNetworkSettings.defaultOpenListPort,
+      openListLocalPort:
+          _prefs.getInt(_kOpenListLocalPort) ??
+          HomeNetworkSettings.defaultOpenListLocalPort,
       shareBandwidthMbps:
           _prefs.getInt(_kShareMbps) ??
           HomeNetworkSettings.defaultShareBandwidthMbps,
@@ -81,6 +89,8 @@ class SettingsService {
     await _prefs.setInt(_kLocalPort, network.localPort);
     await _prefs.setInt(_kLunaPort, network.lunaPort);
     await _prefs.setInt(_kLunaLocalPort, network.lunaLocalPort);
+    await _prefs.setInt(_kOpenListPort, network.openListPort);
+    await _prefs.setInt(_kOpenListLocalPort, network.openListLocalPort);
     await _prefs.setInt(_kShareMbps, network.shareBandwidthMbps);
     await _setUri(_kManualLan, network.manualLanBase);
   }
@@ -133,6 +143,9 @@ class SettingsService {
       localPort: _prefs.getString('${_kDraft}local_port') ?? '',
       lunaPort: _prefs.getString('${_kDraft}luna_port') ?? '',
       lunaLocalPort: _prefs.getString('${_kDraft}luna_local_port') ?? '',
+      openListPort: _prefs.getString('${_kDraft}openlist_port') ?? '',
+      openListLocalPort:
+          _prefs.getString('${_kDraft}openlist_local_port') ?? '',
       lanBase: _prefs.getString('${_kDraft}lan_base') ?? '',
       shareBandwidthMbps:
           _prefs.getInt('${_kDraft}share_mbps') ??
@@ -149,6 +162,11 @@ class SettingsService {
     await _prefs.setString('${_kDraft}local_port', draft.localPort);
     await _prefs.setString('${_kDraft}luna_port', draft.lunaPort);
     await _prefs.setString('${_kDraft}luna_local_port', draft.lunaLocalPort);
+    await _prefs.setString('${_kDraft}openlist_port', draft.openListPort);
+    await _prefs.setString(
+      '${_kDraft}openlist_local_port',
+      draft.openListLocalPort,
+    );
     await _prefs.setString('${_kDraft}lan_base', draft.lanBase);
     await _prefs.setInt('${_kDraft}share_mbps', draft.shareBandwidthMbps);
   }

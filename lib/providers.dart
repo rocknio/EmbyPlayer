@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/connection/emby_server_probe.dart';
 import 'core/connection/home_link.dart';
 import 'core/connection/lan_discovery.dart';
+import 'core/connection/local_ports.dart';
 import 'core/connection/node_manager.dart';
 import 'core/connection/openp2p_log_parser.dart';
 import 'core/emby/emby_api.dart';
@@ -91,8 +92,30 @@ final logTailerFactoryProvider = Provider<LogTailerFactory>(
   (_) => NodeManager.defaultTailer,
 );
 
+/// 试连一个本机端口，看有没有人在听。默认真连；测试里换成可控的假实现。
+typedef PortProbe = Future<bool> Function(int port);
+
+final localPortProbeProvider = Provider<PortProbe>((_) => isPortListening);
+
+/// 隧道是不是借来的（另一个 App 的节点在跑，我们没起自己的节点）。
+final sharedTunnelProvider = NotifierProvider<SharedTunnelNotifier, bool>(
+  SharedTunnelNotifier.new,
+);
+
+class SharedTunnelNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool shared) {
+    if (state != shared) state = shared;
+  }
+}
+
 class NodeManagerNotifier extends Notifier<NodeState> {
   late final NodeManager manager;
+
+  /// 正在做「探测已有隧道 / 启动自己的节点」这一趟，避免并发进来各起一个。
+  Future<bool>? _ensuring;
 
   @override
   NodeState build() {
@@ -104,7 +127,7 @@ class NodeManagerNotifier extends Notifier<NodeState> {
     final states = created.states.listen((next) => state = next);
     // 节点在跑的时候改了网络设置：按新设置重启
     ref.listen(appSettingsProvider.select((s) => s.network), (previous, next) {
-      if (created.requested) unawaited(created.ensureStarted(next));
+      if (created.requested) unawaited(ensureTunnel());
     });
     ref.onDispose(() {
       unawaited(states.cancel());
@@ -113,18 +136,66 @@ class NodeManagerNotifier extends Notifier<NodeState> {
     return created.state;
   }
 
-  /// 按当前设置启动节点（已在跑就不动）。
-  Future<bool> ensureStarted() =>
-      manager.ensureStarted(ref.read(appSettingsProvider).network);
+  /// 按当前设置把隧道准备好：先看本机端口上是不是已经有隧道（可能是另一个 App
+  /// 用同一个 token 建的），有就直接用、不起自己的节点；没有才起。
+  ///
+  /// 判断「有隧道」的标准是端到端能问到 Emby，而不是端口能不能连——端口也可能是
+  /// 别的服务。借用期间节点一直不启动；借用断了（链路探测失败）再走这里自建。
+  Future<bool> ensureTunnel() {
+    final running = _ensuring;
+    if (running != null) return running;
+    final future = _ensureTunnel().whenComplete(() => _ensuring = null);
+    _ensuring = future;
+    return future;
+  }
+
+  Future<bool> _ensureTunnel() async {
+    final network = ref.read(appSettingsProvider).network;
+    final shared = ref.read(sharedTunnelProvider.notifier);
+    if (!network.hasToken) {
+      shared.set(false);
+      return manager.ensureStarted(network);
+    }
+    // 自己的节点已经在跑：不探测、也不停它（我们自己就是提供方）
+    if (manager.running) {
+      shared.set(false);
+      return manager.ensureStarted(network);
+    }
+    // 本机没节点，但端口在听、Emby 答得上：是别人建的隧道，借用
+    final listening = await ref.read(localPortProbeProvider)(
+      network.localPort,
+    );
+    if (listening) {
+      final info = await ref
+          .read(embyServerProbeProvider)
+          .probe(network.tunnelBase, budget: const Duration(milliseconds: 1500));
+      if (info != null) {
+        shared.set(true);
+        await manager.stop();
+        return false;
+      }
+    }
+    shared.set(false);
+    // 端口被别人占着（比如 OpenListPlayer 的节点在跑）：这条转发这轮就不建
+    final busy = <int>{};
+    for (final port in [
+      network.localPort,
+      network.lunaLocalPort,
+      network.openListLocalPort,
+    ]) {
+      if (await ref.read(localPortProbeProvider)(port)) busy.add(port);
+    }
+    return manager.ensureStarted(network, skipLocalPorts: busy);
+  }
 
   Future<void> stop() => manager.stop();
 
   void onAppBackgrounded() => manager.onAppBackgrounded();
 
-  /// 回到前台：节点在后台被停掉或者没了的话重新拉起来。
+  /// 回到前台：节点在后台被停掉或者没了的话重新拉起来；别人建的隧道还活着就继续借。
   Future<void> onAppResumed() async {
     manager.onAppResumed();
-    await ensureStarted();
+    await ensureTunnel();
     // 节点可能刚在后台按租约自己停了，而上一步以为它还在跑；要实际问一下
     await manager.checkHealth();
   }
@@ -133,6 +204,18 @@ class NodeManagerNotifier extends Notifier<NodeState> {
 final nodeManagerProvider = NotifierProvider<NodeManagerNotifier, NodeState>(
   NodeManagerNotifier.new,
 );
+
+/// 借用别人的隧道断了之后，改由自己建。
+///
+/// 这条监听不能挂在节点管理器里：节点管理器被链路依赖，反过来订阅链路会成环。
+/// 由 App 根组件装配（读一次这个 provider）。
+final tunnelFallbackProvider = Provider<void>((ref) {
+  ref.listen(homeLinkProvider.select((s) => s.phase), (previous, next) {
+    if (next != LinkPhase.offline) return;
+    if (ref.read(nodeManagerProvider).running) return;
+    unawaited(ref.read(nodeManagerProvider.notifier).ensureTunnel());
+  });
+});
 
 final embyServerProbeProvider = Provider<EmbyServerProbe>(
   (_) => EmbyServerProbe(),

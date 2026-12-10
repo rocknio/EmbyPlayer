@@ -19,19 +19,23 @@ String tunnelPathLabel(OpenP2PNodeStatus node) => node.directConnected
     : '';
 
 /// 状态卡的标题：现在走哪条路。
-String linkTitle(LinkState link, OpenP2PNodeStatus node) =>
-    switch (link.phase) {
-      LinkPhase.idle || LinkPhase.connecting => '正在连接',
-      LinkPhase.offline => '连不上家里服务器',
-      LinkPhase.online => switch (link.path) {
-        HomePath.lan => '局域网',
-        HomePath.tunnel => [
-          '隧道',
-          tunnelPathLabel(node),
-        ].where((part) => part.isNotEmpty).join(' · '),
-        null => '已就绪',
-      },
-    };
+String linkTitle(
+  LinkState link,
+  OpenP2PNodeStatus node, {
+  bool shared = false,
+}) => switch (link.phase) {
+  LinkPhase.idle || LinkPhase.connecting => '正在连接',
+  LinkPhase.offline => '连不上家里服务器',
+  LinkPhase.online => switch (link.path) {
+    HomePath.lan => '局域网',
+    // 借用别的 App 的隧道时说「共用」：日志里读不到对方是直连还是中转
+    HomePath.tunnel => [
+      '隧道',
+      shared ? '共用' : tunnelPathLabel(node),
+    ].where((part) => part.isNotEmpty).join(' · '),
+    null => '已就绪',
+  },
+};
 
 Tone linkTone(LinkState link, OpenP2PNodeStatus node) {
   if (!link.isOnline) {
@@ -86,6 +90,7 @@ class LinkStatusCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final link = ref.watch(homeLinkProvider);
     final node = ref.watch(nodeManagerProvider);
+    final shared = ref.watch(sharedTunnelProvider);
     final network = ref.watch(appSettingsProvider.select((s) => s.network));
     final theme = Theme.of(context);
     final palette = context.palette;
@@ -105,7 +110,7 @@ class LinkStatusCard extends ConsumerWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             ToneBadge(
-              label: linkTitle(link, node.status),
+              label: linkTitle(link, node.status, shared: shared),
               tone: linkTone(link, node.status),
               icon: switch (link.phase) {
                 LinkPhase.idle || LinkPhase.connecting => Icons.sync,

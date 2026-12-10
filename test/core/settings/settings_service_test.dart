@@ -87,17 +87,25 @@ void main() {
       nodeName: 'Model-ABCD',
       homeNode: ' Home.Mini ',
     );
-    final config = base
-        .copyWith(openP2pToken: ' 1234567890123456789\n')
-        .toNodeConfig();
+    final network = base
+        .copyWith(openP2pToken: ' 1234567890123456789\n');
+    final config = network.toNodeConfig();
     expect(config?.token, '1234567890123456789');
     expect(config?.nodeName, 'Model-ABCD');
     // Emby 和 LunaTV 两条转发都指向同一台家里节点
     expect(config?.forwards.map((f) => f.peerNode), everyElement('Home.Mini'));
     expect(config?.forwards.first.srcPort, 18096);
     expect(config?.forwards.first.dstPort, 8096);
-    expect(config?.forwards.last.srcPort, 13000);
-    expect(config?.forwards.last.dstPort, 3000);
+    // 清单和 OpenListPlayer 约定一致：谁先起谁建全量，另一个借
+    expect(config?.forwards, hasLength(3));
+    expect(config?.forwards[1].srcPort, 13000);
+    expect(config?.forwards[1].dstPort, 3000);
+    expect(config?.forwards.last.appName, 'openlist');
+    expect(config?.forwards.last.srcPort, 15244);
+    expect(config?.forwards.last.dstPort, 5244);
+    // 端口被别人占着的转发这轮不建
+    final pruned = network.toNodeConfig(skipLocalPorts: {15244});
+    expect(pruned?.forwards.map((f) => f.appName), ['emby', 'lunatv']);
     expect(config?.shareBandwidthMbps, 10);
 
     expect(base.toNodeConfig(), isNull);

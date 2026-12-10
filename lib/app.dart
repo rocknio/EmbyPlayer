@@ -111,6 +111,8 @@ class _EmbyPlayerAppState extends ConsumerState<EmbyPlayerApp>
       final setUp = ref.watch(appSettingsProvider.select((s) => s.isSetUp));
       home = setUp ? const ConnectionPage() : const SetupPage();
     }
+    // 借用别人的隧道断了：改由自己建（这条监听由根组件装配一次）
+    ref.watch(tunnelFallbackProvider);
     // 深浅色：设置里选的优先，选的是跟随系统就听系统的
     final themeMode = ref.watch(appSettingsProvider.select((s) => s.themeMode));
     final dark = switch (themeMode) {
