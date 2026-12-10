@@ -21,11 +21,16 @@ enum OpenP2PLogLevel {
 @immutable
 class OpenP2PForward {
   const OpenP2PForward({
+    required this.appName,
     required this.srcPort,
     required this.peerNode,
     this.dstHost = '127.0.0.1',
     required this.dstPort,
   });
+
+  /// 转发规则的名字，写进 config.json `apps[].AppName`。
+  /// 一份配置里的多条规则要互不相同，节点按它区分规则。
+  final String appName;
 
   /// 节点在本机监听的端口（只绑回环地址）。
   final int srcPort;
@@ -39,11 +44,24 @@ class OpenP2PForward {
   final int dstPort;
 
   Map<String, Object?> toMap() => {
+    'appName': appName,
     'srcPort': srcPort,
     'peerNode': peerNode,
     'dstHost': dstHost,
     'dstPort': dstPort,
   };
+}
+
+extension OpenP2PForwardValidation on OpenP2PForward {
+  /// 单条规则的校验；null 表示合法。
+  String? validate() {
+    if (appName.trim().isEmpty) return '名字不能为空';
+    if (srcPort < 1 || srcPort > 65535) return '本机监听端口非法';
+    if (dstPort < 1 || dstPort > 65535) return '目标端口非法';
+    if (peerNode.trim().isEmpty) return '目标节点名不能为空';
+    if (dstHost.trim().isEmpty) return '目标地址不能为空';
+    return null;
+  }
 }
 
 /// 启动一个 OpenP2P 节点所需的全部参数。
@@ -52,7 +70,7 @@ class OpenP2PNodeConfig {
   const OpenP2PNodeConfig({
     required this.token,
     required this.nodeName,
-    required this.forward,
+    required this.forwards,
     this.shareBandwidthMbps = defaultShareBandwidthMbps,
     this.logLevel = OpenP2PLogLevel.info,
     this.serverHost,
@@ -76,12 +94,13 @@ class OpenP2PNodeConfig {
   /// 本机节点名，OpenP2P 要求 8–31 个字符且全网唯一。
   final String nodeName;
 
+  /// 转发规则列表：一条一个本地端口，例如 Emby 和 LunaTV 各一条。
+  final List<OpenP2PForward> forwards;
+
   /// 提供给别人中转用的带宽（Mbps），0 表示不共享。
   final int shareBandwidthMbps;
 
   final OpenP2PLogLevel logLevel;
-
-  final OpenP2PForward forward;
 
   /// 信令服务器；留空用 OpenP2P 内置默认值。
   final String? serverHost;
@@ -105,10 +124,15 @@ class OpenP2PNodeConfig {
     if (!isValidToken(token)) return 'token 必须是不超过 uint64 的十进制数字串';
     if (!isValidNodeName(nodeName)) return '节点名长度须在 8–31 个字符之间';
     if (shareBandwidthMbps < 0) return '共享带宽不能为负数';
-    if (forward.srcPort < 1 || forward.srcPort > 65535) return '本机监听端口非法';
-    if (forward.dstPort < 1 || forward.dstPort > 65535) return '目标端口非法';
-    if (forward.peerNode.trim().isEmpty) return '目标节点名不能为空';
-    if (forward.dstHost.trim().isEmpty) return '目标地址不能为空';
+    if (forwards.isEmpty) return '至少要有一条转发规则';
+    final names = <String>{};
+    for (final forward in forwards) {
+      final error = forward.validate();
+      if (error != null) return '转发「${forward.appName}」$error';
+      if (!names.add(forward.appName)) {
+        return '转发规则的名字要互不相同：「${forward.appName}」重复了';
+      }
+    }
     return null;
   }
 
@@ -119,7 +143,7 @@ class OpenP2PNodeConfig {
     'logLevel': logLevel.value,
     'serverHost': serverHost,
     'serverPort': serverPort,
-    'forward': forward.toMap(),
+    'forwards': [for (final forward in forwards) forward.toMap()],
   };
 
   /// 便于写日志和报错的摘要，不含 token 本身。
@@ -131,17 +155,17 @@ class OpenP2PNodeConfig {
   OpenP2PNodeConfig copyWith({
     String? token,
     String? nodeName,
+    List<OpenP2PForward>? forwards,
     int? shareBandwidthMbps,
     OpenP2PLogLevel? logLevel,
-    OpenP2PForward? forward,
     String? serverHost,
     int? serverPort,
   }) => OpenP2PNodeConfig(
     token: token ?? this.token,
     nodeName: nodeName ?? this.nodeName,
+    forwards: forwards ?? this.forwards,
     shareBandwidthMbps: shareBandwidthMbps ?? this.shareBandwidthMbps,
     logLevel: logLevel ?? this.logLevel,
-    forward: forward ?? this.forward,
     serverHost: serverHost ?? this.serverHost,
     serverPort: serverPort ?? this.serverPort,
   );

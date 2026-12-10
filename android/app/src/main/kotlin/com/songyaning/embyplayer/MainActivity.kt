@@ -3,6 +3,7 @@ package com.songyaning.embyplayer
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
@@ -15,6 +16,37 @@ class MainActivity : FlutterActivity() {
 
     /** 等着通知权限结果的那次调用。 */
     private var notificationResult: MethodChannel.Result? = null
+
+    /**
+     * 系统按清单里的 LaunchTheme 启动，FlutterActivity 在 onCreate 里再切到 NormalTheme。
+     * App 里可以自己选深浅色（不看系统），这两次都按存下来的选择换成对应的那一套：
+     * 窗口底色、状态栏图标从 Activity 一创建起就和界面一致，冷启动不闪一下反色。
+     */
+    override fun setTheme(resid: Int) {
+        val dark = prefersDarkTheme()
+        super.setTheme(
+            when (resid) {
+                R.style.LaunchTheme -> if (dark) R.style.LaunchTheme_Dark else R.style.LaunchTheme_Light
+                R.style.NormalTheme -> if (dark) R.style.NormalTheme_Dark else R.style.NormalTheme_Light
+                else -> resid
+            }
+        )
+    }
+
+    /** App 里选的深浅色；没选过就跟着系统。文件名、键名和 Dart 侧的 shared_preferences 一致。 */
+    private fun prefersDarkTheme(): Boolean {
+        val stored = try {
+            getSharedPreferences(PREFERENCES_FILE, MODE_PRIVATE).getString(THEME_MODE_KEY, null)
+        } catch (_: Exception) {
+            null
+        }
+        return when (stored) {
+            "dark" -> true
+            "light" -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -93,5 +125,7 @@ class MainActivity : FlutterActivity() {
         const val LAB_CHANNEL = "embyplayer/lab"
         const val SYSTEM_CHANNEL = "embyplayer/system"
         const val REQUEST_NOTIFICATIONS = 7301
+        const val PREFERENCES_FILE = "FlutterSharedPreferences"
+        const val THEME_MODE_KEY = "flutter.appearance.theme"
     }
 }

@@ -17,11 +17,20 @@ void main() {
   const config = OpenP2PNodeConfig(
     token: '1234567890123456789',
     nodeName: '24090RA29C-7K2Q',
-    forward: OpenP2PForward(
-      srcPort: 18096,
-      peerNode: 'Home.Mini',
-      dstPort: 8096,
-    ),
+    forwards: [
+      OpenP2PForward(
+        appName: 'emby',
+        srcPort: 18096,
+        peerNode: 'Home.Mini',
+        dstPort: 8096,
+      ),
+      OpenP2PForward(
+        appName: 'lunatv',
+        srcPort: 13000,
+        peerNode: 'Home.Mini',
+        dstPort: 3000,
+      ),
+    ],
   );
 
   setUp(() {
@@ -54,12 +63,22 @@ void main() {
       'logLevel': 1,
       'serverHost': null,
       'serverPort': null,
-      'forward': {
-        'srcPort': 18096,
-        'peerNode': 'Home.Mini',
-        'dstHost': '127.0.0.1',
-        'dstPort': 8096,
-      },
+      'forwards': [
+        {
+          'appName': 'emby',
+          'srcPort': 18096,
+          'peerNode': 'Home.Mini',
+          'dstHost': '127.0.0.1',
+          'dstPort': 8096,
+        },
+        {
+          'appName': 'lunatv',
+          'srcPort': 13000,
+          'peerNode': 'Home.Mini',
+          'dstHost': '127.0.0.1',
+          'dstPort': 3000,
+        },
+      ],
     });
     expect(handle.baseDir, '/data/user/0/app/files/openp2p');
     expect(handle.logFilePath, endsWith('log/openp2p.log'));
@@ -110,11 +129,14 @@ void main() {
         const OpenP2PNodeConfig(
           token: 'abc',
           nodeName: '24090RA29C-7K2Q',
-          forward: OpenP2PForward(
-            srcPort: 1,
-            peerNode: 'Home.Mini',
-            dstPort: 2,
-          ),
+          forwards: [
+            OpenP2PForward(
+              appName: 'emby',
+              srcPort: 1,
+              peerNode: 'Home.Mini',
+              dstPort: 2,
+            ),
+          ],
         ),
       ),
       throwsA(isA<ArgumentError>()),

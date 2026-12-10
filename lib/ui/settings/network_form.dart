@@ -9,6 +9,7 @@ import '../../core/system/system_permissions.dart';
 import '../../providers.dart';
 import '../app_theme.dart';
 import '../error_text.dart';
+import '../widgets.dart';
 
 /// 保存家里的网络设置并让节点按新设置启动。
 ///
@@ -23,7 +24,9 @@ Future<void> saveNetwork(WidgetRef ref, HomeNetworkSettings network) async {
   await nodes.ensureStarted();
 }
 
-/// 家里网络的配置表单：OpenP2P 节点这一侧的参数。配置向导和设置页共用。
+/// 家里网络的配置表单：按「OpenP2P / Emby / LunaTV」分三组。
+///
+/// token 留空表示只在家里局域网用，这时节点名、共享带宽都用不上，表单不问。
 class NetworkSettingsForm extends ConsumerStatefulWidget {
   const NetworkSettingsForm({
     super.key,
@@ -47,6 +50,8 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
   late final TextEditingController _homeNode;
   late final TextEditingController _embyPort;
   late final TextEditingController _localPort;
+  late final TextEditingController _lunaPort;
+  late final TextEditingController _lunaLocalPort;
   late final TextEditingController _lanBase;
   late int _shareMbps;
   bool _obscureToken = true;
@@ -69,6 +74,8 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
     _homeNode = TextEditingController(text: network.homeNode);
     _embyPort = TextEditingController(text: '${network.embyPort}');
     _localPort = TextEditingController(text: '${network.localPort}');
+    _lunaPort = TextEditingController(text: '${network.lunaPort}');
+    _lunaLocalPort = TextEditingController(text: '${network.lunaLocalPort}');
     _lanBase = TextEditingController(
       text: network.manualLanBase?.toString() ?? '',
     );
@@ -97,12 +104,18 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
       _homeNode,
       _embyPort,
       _localPort,
+      _lunaPort,
+      _lunaLocalPort,
       _lanBase,
     ]) {
       controller.dispose();
     }
     super.dispose();
   }
+
+  /// 填了 token 才会起节点；没填就是只在家里局域网用，节点名这些都不问。
+  bool get _tunnelEnabled =>
+      OpenP2PNodeConfig.normalizeToken(_token.text).isNotEmpty;
 
   // token 是从网页或聊天软件里复制来的，可能带着看不见的空白字符；留空表示只在家里局域网用
   String? _validateToken(String? value) {
@@ -145,12 +158,15 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     final lanBase = _lanBase.text.trim();
+    final tunnel = _tunnelEnabled;
     final network = HomeNetworkSettings(
       homeNode: _homeNode.text.trim(),
-      openP2pToken: OpenP2PNodeConfig.normalizeToken(_token.text),
-      nodeName: _nodeName.text.trim(),
+      openP2pToken: tunnel ? OpenP2PNodeConfig.normalizeToken(_token.text) : '',
+      nodeName: tunnel ? _nodeName.text.trim() : '',
       embyPort: int.parse(_embyPort.text),
       localPort: int.parse(_localPort.text),
+      lunaPort: int.parse(_lunaPort.text),
+      lunaLocalPort: int.parse(_lunaLocalPort.text),
       shareBandwidthMbps: _shareMbps,
       manualLanBase: lanBase.isEmpty ? null : Uri.parse(lanBase),
     );
@@ -171,12 +187,14 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
   @override
   Widget build(BuildContext context) {
     final error = _error;
+    final tunnel = _tunnelEnabled;
     return Form(
       key: _formKey,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SectionLabel('OpenP2P', first: true),
           TextFormField(
             controller: _token,
             obscureText: _obscureToken,
@@ -187,9 +205,11 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
               FilteringTextInputFormatter.allow(RegExp(r'[\d\s]')),
             ],
             validator: _validateToken,
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: 'OpenP2P token',
               helperText: '可以不填：只在家里局域网用的话留空',
+              helperMaxLines: 2,
               suffixIcon: IconButton(
                 tooltip: _obscureToken ? '显示 token' : '隐藏 token',
                 onPressed: () => setState(() => _obscureToken = !_obscureToken),
@@ -201,60 +221,86 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _nodeName,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.none,
-            validator: _validateNodeName,
-            decoration: const InputDecoration(
-              labelText: '这台设备的节点名',
-              helperText: '设备型号加 4 位随机，可以改',
-            ),
+          // 填了 token 才问节点名、共享带宽：没用上隧道的人不必面对这些
+          AnimatedSize(
+            duration: AppMotion.of(context, AppMotion.swap),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: tunnel
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: fieldGap),
+                      TextFormField(
+                        controller: _nodeName,
+                        autocorrect: false,
+                        textCapitalization: TextCapitalization.none,
+                        validator: _validateNodeName,
+                        decoration: const InputDecoration(
+                          labelText: '这台设备的节点名',
+                          helperText: '设备型号加 4 位随机，可以改',
+                        ),
+                      ),
+                      const SizedBox(height: fieldGap),
+                      TextFormField(
+                        controller: _homeNode,
+                        autocorrect: false,
+                        textCapitalization: TextCapitalization.none,
+                        validator: _validateHomeNode,
+                        decoration: const InputDecoration(
+                          labelText: '家里服务器的节点名',
+                        ),
+                      ),
+                      const SizedBox(height: fieldGap),
+                      DropdownButtonFormField<int>(
+                        // 选中项占满剩余宽度：大字号下文字和箭头挤在一行会溢出
+                        isExpanded: true,
+                        initialValue: _shareMbps,
+                        decoration: const InputDecoration(
+                          labelText: '给别人的节点共享带宽',
+                          helperText: 'OpenP2P 是互助网络：自己的节点也会替别人中转',
+                          helperMaxLines: 2,
+                        ),
+                        items: [
+                          for (final mbps in const [2, 5, 10, 20, 50])
+                            DropdownMenuItem(
+                              value: mbps,
+                              child: Text('$mbps Mbps'),
+                            ),
+                        ],
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(
+                                () => _shareMbps = value ?? _shareMbps,
+                              ),
+                      ),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
           ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _homeNode,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.none,
-            validator: _validateHomeNode,
-            decoration: const InputDecoration(labelText: '家里服务器的节点名'),
-          ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            initialValue: _shareMbps,
-            decoration: const InputDecoration(
-              labelText: '给别人的节点共享带宽',
-              helperText: 'OpenP2P 是互助网络：自己的节点也会替别人中转',
-            ),
-            items: [
-              for (final mbps in const [2, 5, 10, 20, 50])
-                DropdownMenuItem(value: mbps, child: Text('$mbps Mbps')),
-            ],
-            onChanged: _busy
-                ? null
-                : (value) => setState(() => _shareMbps = value ?? _shareMbps),
-          ),
-          const Divider(height: 32),
+          const SectionLabel('Emby'),
           TextFormField(
             controller: _embyPort,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             validator: _validatePort,
-            decoration: const InputDecoration(labelText: '家里 Emby 的端口'),
+            decoration: const InputDecoration(
+              labelText: '家里 Emby 的端口',
+              helperText: 'Emby 网页端用的端口',
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: fieldGap),
           TextFormField(
             controller: _localPort,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             validator: _validatePort,
             decoration: const InputDecoration(
-              labelText: '本机转发端口',
+              labelText: 'Emby 本机转发端口',
               helperText: '隧道在本机监听的端口，一般不用改',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: fieldGap),
           TextFormField(
             controller: _lanBase,
             autocorrect: false,
@@ -266,7 +312,29 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
               helperText: '可不填：自动发现；路由器换了地址时填上更快',
             ),
           ),
-          const SizedBox(height: 20),
+          const SectionLabel('LunaTV'),
+          TextFormField(
+            controller: _lunaPort,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            validator: _validatePort,
+            decoration: const InputDecoration(
+              labelText: '家里 LunaTV 的端口',
+              helperText: '与 Emby 同机的 LunaTV',
+            ),
+          ),
+          const SizedBox(height: fieldGap),
+          TextFormField(
+            controller: _lunaLocalPort,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            validator: _validatePort,
+            decoration: const InputDecoration(
+              labelText: 'LunaTV 本机转发端口',
+              helperText: '隧道在本机监听的端口，一般不用改',
+            ),
+          ),
+          const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: _busy ? null : _submit,
             icon: _busy
@@ -279,8 +347,12 @@ class _NetworkSettingsFormState extends ConsumerState<NetworkSettingsForm> {
             label: Text(widget.saveLabel),
           ),
           if (error != null) ...[
-            const SizedBox(height: 12),
-            Text(error, style: TextStyle(color: AppPalette.bad, fontSize: 13)),
+            const SizedBox(height: 16),
+            Text(
+              error,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: context.palette.bad),
+            ),
           ],
         ],
       ),

@@ -36,7 +36,8 @@ void main() {
         // 设置
         await tap(tester, find.text('设置'));
         expect(find.text('家里网络'), findsOneWidget);
-        expect(find.text('alice'), findsOneWidget);
+        // 登录都在 Emby 网页端里做，设置页不再有账号区
+        expect(find.text('账号'), findsNothing);
         // 调试构建里没带 token，不显示技术验证入口
         expect(find.text('技术验证'), findsNothing);
 

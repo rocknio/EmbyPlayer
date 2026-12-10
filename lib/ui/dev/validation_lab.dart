@@ -138,11 +138,14 @@ class ValidationLab extends ChangeNotifier {
         token: token,
         nodeName: nodeName,
         shareBandwidthMbps: DevConfig.shareBandwidthMbps,
-        forward: OpenP2PForward(
-          srcPort: DevConfig.localPort,
-          peerNode: DevConfig.peerNode,
-          dstPort: DevConfig.peerPort,
-        ),
+        forwards: [
+          OpenP2PForward(
+            appName: 'emby',
+            srcPort: DevConfig.localPort,
+            peerNode: DevConfig.peerNode,
+            dstPort: DevConfig.peerPort,
+          ),
+        ],
       ),
     );
     handle = started;

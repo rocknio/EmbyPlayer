@@ -3,19 +3,28 @@ import 'package:openp2p_android/openp2p_android.dart';
 
 void main() {
   const forward = OpenP2PForward(
+    appName: 'emby',
     srcPort: 18096,
     peerNode: 'NeoSong.Mini',
     dstPort: 8096,
+  );
+
+  const lunaForward = OpenP2PForward(
+    appName: 'lunatv',
+    srcPort: 13000,
+    peerNode: 'NeoSong.Mini',
+    dstPort: 3000,
   );
 
   OpenP2PNodeConfig config({
     String token = '1234567890123456789',
     String nodeName = '24090RA29C-7K2Q',
     int shareBandwidthMbps = 10,
+    List<OpenP2PForward> forwards = const [forward],
   }) => OpenP2PNodeConfig(
     token: token,
     nodeName: nodeName,
-    forward: forward,
+    forwards: forwards,
     shareBandwidthMbps: shareBandwidthMbps,
   );
 
@@ -62,11 +71,14 @@ void main() {
       expect(
         config()
             .copyWith(
-              forward: const OpenP2PForward(
-                srcPort: 0,
-                peerNode: 'a',
-                dstPort: 1,
-              ),
+              forwards: [
+                const OpenP2PForward(
+                  appName: 'emby',
+                  srcPort: 0,
+                  peerNode: 'a',
+                  dstPort: 1,
+                ),
+              ],
             )
             .validate(),
         contains('监听端口'),
@@ -74,14 +86,26 @@ void main() {
       expect(
         config()
             .copyWith(
-              forward: const OpenP2PForward(
-                srcPort: 1,
-                peerNode: ' ',
-                dstPort: 1,
-              ),
+              forwards: [
+                const OpenP2PForward(
+                  appName: 'emby',
+                  srcPort: 1,
+                  peerNode: ' ',
+                  dstPort: 1,
+                ),
+              ],
             )
             .validate(),
         contains('目标节点名'),
+      );
+      // 空列表与重名的规则名都不行
+      expect(
+        config(forwards: const []).validate(),
+        contains('至少要有一条'),
+      );
+      expect(
+        config(forwards: const [forward, forward]).validate(),
+        contains('互不相同'),
       );
     });
   });
@@ -97,12 +121,35 @@ void main() {
       expect(map['logLevel'], OpenP2PLogLevel.info.value);
       expect(map['serverHost'], 'api.openp2p.cn');
       expect(map['serverPort'], 27183);
-      expect(map['forward'], {
-        'srcPort': 18096,
-        'peerNode': 'NeoSong.Mini',
-        'dstHost': '127.0.0.1',
-        'dstPort': 8096,
-      });
+      expect(map['forwards'], [
+        {
+          'appName': 'emby',
+          'srcPort': 18096,
+          'peerNode': 'NeoSong.Mini',
+          'dstHost': '127.0.0.1',
+          'dstPort': 8096,
+        },
+      ]);
+    });
+
+    test('toMap 携带多条转发（Emby 与 LunaTV 各一条）', () {
+      final map = config(forwards: const [forward, lunaForward]).toMap();
+      expect(map['forwards'], [
+        {
+          'appName': 'emby',
+          'srcPort': 18096,
+          'peerNode': 'NeoSong.Mini',
+          'dstHost': '127.0.0.1',
+          'dstPort': 8096,
+        },
+        {
+          'appName': 'lunatv',
+          'srcPort': 13000,
+          'peerNode': 'NeoSong.Mini',
+          'dstHost': '127.0.0.1',
+          'dstPort': 3000,
+        },
+      ]);
     });
 
     test('脱敏摘要不包含 token', () {

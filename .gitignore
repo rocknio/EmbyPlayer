@@ -51,3 +51,6 @@ app.*.map.json
 /.zcode/
 # 会话分享导入的原始数据（.zcode-share/{shareId}/shared-conversation.json）
 /.zcode-share/
+
+# 设计评审的渲染图（开发助手的本机产物），不属于工程
+/.impeccable/review/

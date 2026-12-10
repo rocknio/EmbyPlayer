@@ -4,22 +4,39 @@ import java.io.File
 import java.io.IOException
 
 /**
+ * 一条端口转发规则：本机 `127.0.0.1:[srcPort]` → [peerNode] 的 [dstHost]:[dstPort]。
+ */
+data class Forward(
+    val appName: String,
+    val srcPort: Int,
+    val peerNode: String,
+    val dstHost: String,
+    val dstPort: Int,
+) {
+    init {
+        require(appName.isNotBlank()) { "appName 不能为空" }
+        require(srcPort in 1..65535) { "srcPort 非法: $srcPort" }
+        require(dstPort in 1..65535) { "dstPort 非法: $dstPort" }
+        require(peerNode.isNotBlank()) { "peerNode 不能为空" }
+        require(dstHost.isNotBlank()) { "dstHost 不能为空" }
+    }
+}
+
+/**
  * OpenP2P 节点的启动配置。纯 Kotlin，不依赖 Android，便于单元测试。
  *
  * @property token OpenP2P 账号级 node token（十进制数字串，uint64 范围内）
  * @property nodeName 本机节点名，OpenP2P 要求 8–31 个字符
+ * @property forwards 转发规则列表：一条一个本地端口（Emby、LunaTV 各一条）
  * @property shareBandwidthMbps 提供给别人中转的带宽，0 表示不共享
  * @property logLevel 0=DEBUG 1=INFO 2=WARN 3=ERROR（写在 config.json 里；runAsModule 的同名参数是无效的）
  */
 data class NodeConfig(
     val token: String,
     val nodeName: String,
+    val forwards: List<Forward>,
     val shareBandwidthMbps: Int,
     val logLevel: Int,
-    val srcPort: Int,
-    val peerNode: String,
-    val dstHost: String,
-    val dstPort: Int,
     val serverHost: String? = null,
     val serverPort: Int? = null,
 ) {
@@ -30,10 +47,8 @@ data class NodeConfig(
         }
         require(shareBandwidthMbps in 0..MAX_SHARE_BANDWIDTH) { "共享带宽须在 0–$MAX_SHARE_BANDWIDTH Mbps 之间" }
         require(logLevel in 0..3) { "日志级别须在 0–3 之间" }
-        require(srcPort in 1..65535) { "srcPort 非法: $srcPort" }
-        require(dstPort in 1..65535) { "dstPort 非法: $dstPort" }
-        require(peerNode.isNotBlank()) { "peerNode 不能为空" }
-        require(dstHost.isNotBlank()) { "dstHost 不能为空" }
+        require(forwards.isNotEmpty()) { "至少要有一条转发规则" }
+        require(forwards.map { it.appName }.toSet().size == forwards.size) { "转发规则的 appName 要互不相同" }
     }
 
     companion object {
@@ -43,16 +58,23 @@ data class NodeConfig(
 
         fun fromMap(raw: Map<String, Any?>?): NodeConfig {
             requireNotNull(raw) { "config 不能为空" }
-            val forward = raw["forward"] as? Map<*, *> ?: throw IllegalArgumentException("config.forward 不能为空")
+            val forwards = raw["forwards"] as? List<*> ?: throw IllegalArgumentException("config.forwards 不能为空")
+            require(forwards.isNotEmpty()) { "config.forwards 至少要有一条" }
             return NodeConfig(
                 token = raw["token"].asString("token"),
                 nodeName = raw["nodeName"].asString("nodeName"),
+                forwards = forwards.mapIndexed { index, entry ->
+                    val forward = entry as? Map<*, *> ?: throw IllegalArgumentException("config.forwards[$index] 期望对象")
+                    Forward(
+                        appName = forward["appName"].asString("forwards[$index].appName"),
+                        srcPort = forward["srcPort"].asInt("forwards[$index].srcPort"),
+                        peerNode = forward["peerNode"].asString("forwards[$index].peerNode"),
+                        dstHost = forward["dstHost"].asString("forwards[$index].dstHost"),
+                        dstPort = forward["dstPort"].asInt("forwards[$index].dstPort"),
+                    )
+                },
                 shareBandwidthMbps = raw["shareBandwidthMbps"].asInt("shareBandwidthMbps"),
                 logLevel = raw["logLevel"].asInt("logLevel"),
-                srcPort = forward["srcPort"].asInt("forward.srcPort"),
-                peerNode = forward["peerNode"].asString("forward.peerNode"),
-                dstHost = forward["dstHost"].asString("forward.dstHost"),
-                dstPort = forward["dstPort"].asInt("forward.dstPort"),
                 serverHost = raw["serverHost"] as? String,
                 serverPort = (raw["serverPort"] as? Number)?.toInt(),
             )
@@ -109,15 +131,21 @@ object NodeConfigWriter {
             append(it.toJsonString())
         }
         config.serverPort?.let { append(", \"ServerPort\": ").append(it) }
-        append(" },\n  \"apps\": [ { \"AppName\": \"emby\", \"Protocol\": \"tcp\", ")
-        append("\"UnderlayProtocol\": \"\", \"PunchPriority\": 0, \"Whitelist\": \"127.0.0.1\", \"SrcPort\": ")
-        append(config.srcPort)
-        append(", \"PeerNode\": ")
-        append(config.peerNode.toJsonString())
-        append(", \"DstPort\": ").append(config.dstPort)
-        append(", \"DstHost\": ")
-        append(config.dstHost.toJsonString())
-        append(", \"PeerUser\": \"\", \"RelayNode\": \"\", \"ForceRelay\": 0, \"Enabled\": 1 } ],\n  \"LogLevel\": ")
+        append(" },\n  \"apps\": [")
+        for ((index, forward) in config.forwards.withIndex()) {
+            if (index > 0) append(", ")
+            append("{ \"AppName\": ")
+            append(forward.appName.toJsonString())
+            append(", \"Protocol\": \"tcp\", \"UnderlayProtocol\": \"\", \"PunchPriority\": 0, \"Whitelist\": \"127.0.0.1\", \"SrcPort\": ")
+            append(forward.srcPort)
+            append(", \"PeerNode\": ")
+            append(forward.peerNode.toJsonString())
+            append(", \"DstPort\": ").append(forward.dstPort)
+            append(", \"DstHost\": ")
+            append(forward.dstHost.toJsonString())
+            append(", \"PeerUser\": \"\", \"RelayNode\": \"\", \"ForceRelay\": 0, \"Enabled\": 1 }")
+        }
+        append(" ],\n  \"LogLevel\": ")
         append(config.logLevel)
         append(",\n  \"MaxLogSize\": 1048576,\n  \"TLSInsecureSkipVerify\": false,\n  \"Forcev6\": false\n}\n")
     }

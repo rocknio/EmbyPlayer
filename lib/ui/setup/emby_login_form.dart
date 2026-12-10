@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers.dart';
-import '../app_theme.dart';
 import '../error_text.dart';
 
 /// 用用户名密码登录当前链路上的那台 Emby。配置向导里用；登录失效后首页也会用它。
@@ -104,7 +103,13 @@ class _EmbyLoginFormState extends ConsumerState<EmbyLoginForm> {
           ),
           if (error != null) ...[
             const SizedBox(height: 12),
-            Text(error, style: TextStyle(color: AppPalette.bad, fontSize: 13)),
+            Text(
+              error,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontSize: 13,
+              ),
+            ),
           ],
         ],
       ),

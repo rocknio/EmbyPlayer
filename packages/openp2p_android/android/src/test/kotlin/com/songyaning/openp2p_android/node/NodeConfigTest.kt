@@ -8,19 +8,25 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NodeConfigTest {
+    private fun forward(
+        appName: String = "emby",
+        srcPort: Int = 18096,
+        peerNode: String = "NeoSong.Mini",
+        dstHost: String = "127.0.0.1",
+        dstPort: Int = 8096,
+    ) = Forward(appName = appName, srcPort = srcPort, peerNode = peerNode, dstHost = dstHost, dstPort = dstPort)
+
     private fun config(
         token: String = "1234567890123456789",
         nodeName: String = "24090RA29C-7K2Q",
         shareBandwidthMbps: Int = 10,
+        forwards: List<Forward> = listOf(forward()),
     ) = NodeConfig(
         token = token,
         nodeName = nodeName,
+        forwards = forwards,
         shareBandwidthMbps = shareBandwidthMbps,
         logLevel = 1,
-        srcPort = 18096,
-        peerNode = "NeoSong.Mini",
-        dstHost = "127.0.0.1",
-        dstPort = 8096,
     )
 
     @Test
@@ -40,9 +46,10 @@ class NodeConfigTest {
         assertFailsWith<IllegalArgumentException> { config(token = "abc") }
         assertFailsWith<IllegalArgumentException> { config(nodeName = "short") }
         assertFailsWith<IllegalArgumentException> { config(shareBandwidthMbps = -1) }
-        assertFailsWith<IllegalArgumentException> { config().copy(srcPort = 0) }
-        assertFailsWith<IllegalArgumentException> { config().copy(dstPort = 65536) }
-        assertFailsWith<IllegalArgumentException> { config().copy(peerNode = " ") }
+        assertFailsWith<IllegalArgumentException> { config().copy(forwards = listOf(forward(srcPort = 0))) }
+        assertFailsWith<IllegalArgumentException> { config().copy(forwards = listOf(forward(dstPort = 65536))) }
+        assertFailsWith<IllegalArgumentException> { config().copy(forwards = listOf(forward(peerNode = " "))) }
+        assertFailsWith<IllegalArgumentException> { config().copy(forwards = emptyList()) }
         assertFailsWith<IllegalArgumentException> { config().copy(logLevel = 4) }
     }
 
@@ -60,23 +67,41 @@ class NodeConfigTest {
             "logLevel" to 1,
             "serverHost" to "api.openp2p.cn",
             "serverPort" to 27183,
-            "forward" to mapOf(
-                "srcPort" to 18096,
-                "peerNode" to "NeoSong.Mini",
-                "dstHost" to "127.0.0.1",
-                "dstPort" to 8096,
+            "forwards" to listOf(
+                mapOf(
+                    "appName" to "emby",
+                    "srcPort" to 18096,
+                    "peerNode" to "NeoSong.Mini",
+                    "dstHost" to "127.0.0.1",
+                    "dstPort" to 8096,
+                ),
+                mapOf(
+                    "appName" to "lunatv",
+                    "srcPort" to 13000,
+                    "peerNode" to "NeoSong.Mini",
+                    "dstHost" to "127.0.0.1",
+                    "dstPort" to 3000,
+                ),
             ),
         )
         assertEquals(
-            config().copy(serverHost = "api.openp2p.cn", serverPort = 27183),
+            config().copy(
+                serverHost = "api.openp2p.cn",
+                serverPort = 27183,
+                forwards = listOf(forward(), forward(appName = "lunatv", srcPort = 13000, dstPort = 3000)),
+            ),
             NodeConfig.fromMap(map),
         )
     }
 
     @Test
-    fun fromMapRejectsMissingForward() {
+    fun fromMapRejectsMissingForwards() {
         assertFailsWith<IllegalArgumentException> { NodeConfig.fromMap(mapOf("token" to "1", "nodeName" to "12345678")) }
         assertFailsWith<IllegalArgumentException> { NodeConfig.fromMap(null) }
+        // 空列表也不行：至少要有一条转发
+        assertFailsWith<IllegalArgumentException> {
+            NodeConfig.fromMap(mapOf("token" to "1", "nodeName" to "12345678", "forwards" to emptyList<Any>()))
+        }
     }
 
     @Test
@@ -90,14 +115,27 @@ class NodeConfigTest {
             "logLevel" to 1,
             "serverHost" to null,
             "serverPort" to null,
-            "forward" to hashMapOf(
-                "srcPort" to 18096,
-                "peerNode" to "NeoSong.Mini",
-                "dstHost" to "127.0.0.1",
-                "dstPort" to 8096,
+            "forwards" to arrayListOf(
+                hashMapOf(
+                    "appName" to "emby",
+                    "srcPort" to 18096,
+                    "peerNode" to "NeoSong.Mini",
+                    "dstHost" to "127.0.0.1",
+                    "dstPort" to 8096,
+                ),
+                hashMapOf(
+                    "appName" to "lunatv",
+                    "srcPort" to 13000,
+                    "peerNode" to "NeoSong.Mini",
+                    "dstHost" to "127.0.0.1",
+                    "dstPort" to 3000,
+                ),
             ),
         )
-        assertEquals(config(), NodeConfig.fromMethodCall(arguments))
+        assertEquals(
+            config(forwards = listOf(forward(), forward(appName = "lunatv", srcPort = 13000, dstPort = 3000))),
+            NodeConfig.fromMethodCall(arguments),
+        )
     }
 
     @Test
@@ -117,7 +155,6 @@ class NodeConfigTest {
         assertTrue("\"Token\": 1234567890123456789" in json)
         assertTrue("\"Enabled\": 1" in json)
         assertTrue("\"Whitelist\": \"127.0.0.1\"" in json)
-        assertTrue("\"Node\": \"24090RA29C-7K2Q\"" in json)
         assertTrue("\"PeerNode\": \"NeoSong.Mini\"" in json)
         assertTrue("\"DstHost\": \"127.0.0.1\"" in json)
         assertTrue("\"SrcPort\": 18096" in json)
@@ -134,8 +171,23 @@ class NodeConfigTest {
 
     @Test
     fun writeEscapesQuotesAndBackslashes() {
-        val json = NodeConfigWriter.write(config().copy(peerNode = "a\"b\\c"))
+        val json = NodeConfigWriter.write(config().copy(forwards = listOf(forward(peerNode = "a\"b\\c"))))
         assertTrue("\"PeerNode\": \"a\\\"b\\\\c\"" in json)
+    }
+
+    @Test
+    fun writeEmitsOneAppEntryPerForward() {
+        // LunaTV 与 Emby 同机：两条规则都指向同一个节点，本地监听端口不同
+        val json = NodeConfigWriter.write(
+            config(forwards = listOf(forward(), forward(appName = "lunatv", srcPort = 13000, dstPort = 3000))),
+        )
+        assertTrue("\"AppName\": \"emby\"" in json)
+        assertTrue("\"AppName\": \"lunatv\"" in json)
+        assertTrue("\"SrcPort\": 18096" in json)
+        assertTrue("\"SrcPort\": 13000" in json)
+        assertTrue("\"DstPort\": 8096" in json)
+        assertTrue("\"DstPort\": 3000" in json)
+        assertEquals(2, Regex("\"Enabled\": 1").findAll(json).count())
     }
 
     @Test

@@ -18,6 +18,7 @@ class NodeState {
     this.running = false,
     this.status = const OpenP2PNodeStatus(),
     this.lastError,
+    this.errorSeq = 0,
     this.events = const [],
   });
 
@@ -30,6 +31,10 @@ class NodeState {
   /// 最近一次启动失败的原因。
   final String? lastError;
 
+  /// 启动失败的序号：每次新报错加一。重连弹窗靠它区分「又失败了一次」
+  /// 和「上一次的报错还挂着」——重试后报出一模一样的错也是一次新的失败。
+  final int errorSeq;
+
   /// 最近几条事件摘要，新的在后面。
   final List<String> events;
 
@@ -40,11 +45,13 @@ class NodeState {
     OpenP2PNodeStatus? status,
     String? lastError,
     bool clearLastError = false,
+    int? errorSeq,
     List<String>? events,
   }) => NodeState(
     running: running ?? this.running,
     status: status ?? this.status,
     lastError: clearLastError ? null : (lastError ?? this.lastError),
+    errorSeq: errorSeq ?? this.errorSeq,
     events: events ?? this.events,
   );
 
@@ -55,10 +62,12 @@ class NodeState {
           other.running == running &&
           other.status == status &&
           other.lastError == lastError &&
+          other.errorSeq == errorSeq &&
           other.events == events;
 
   @override
-  int get hashCode => Object.hash(running, status, lastError, events);
+  int get hashCode =>
+      Object.hash(running, status, lastError, errorSeq, events);
 }
 
 /// 托管内嵌 OpenP2P 节点：按设置启动、跟踪日志、在后台空闲时停掉。
@@ -120,6 +129,9 @@ class NodeManager {
   bool _active = false;
   bool _disposed = false;
 
+  /// 启动失败序号计数，写进 [NodeState.errorSeq]。
+  int _errorSerial = 0;
+
   NodeState get state => _state;
   Stream<NodeState> get states => _states.stream;
   Stream<OpenP2PLogEvent> get events => _events.stream;
@@ -157,12 +169,14 @@ class NodeManager {
     } on PlatformException catch (e) {
       // Android 12 起不在前台时不能启动前台服务
       _configKey = null;
+      _errorSerial++;
       _emit(
         _state.copyWith(
           running: false,
           lastError: e.code == 'background_start'
               ? 'App 不在前台，节点没能启动；回到前台后会再试'
               : '节点启动失败：${e.message}',
+          errorSeq: _errorSerial,
         ),
       );
       return false;

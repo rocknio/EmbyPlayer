@@ -92,9 +92,12 @@ void main() {
         .toNodeConfig();
     expect(config?.token, '1234567890123456789');
     expect(config?.nodeName, 'Model-ABCD');
-    expect(config?.forward.peerNode, 'Home.Mini');
-    expect(config?.forward.srcPort, 18096);
-    expect(config?.forward.dstPort, 8096);
+    // Emby 和 LunaTV 两条转发都指向同一台家里节点
+    expect(config?.forwards.map((f) => f.peerNode), everyElement('Home.Mini'));
+    expect(config?.forwards.first.srcPort, 18096);
+    expect(config?.forwards.first.dstPort, 8096);
+    expect(config?.forwards.last.srcPort, 13000);
+    expect(config?.forwards.last.dstPort, 3000);
     expect(config?.shareBandwidthMbps, 10);
 
     expect(base.toNodeConfig(), isNull);
@@ -114,5 +117,20 @@ void main() {
       '已设置（尾号 5678）',
     );
     expect(const HomeNetworkSettings(openP2pToken: '1234').tokenPreview, '已设置');
+  });
+  test('深浅色：存什么读什么；认不出的值当跟随系统', () async {
+    expect(service.load().themeMode, AppThemeMode.system);
+
+    for (final mode in AppThemeMode.values) {
+      await service.saveThemeMode(mode);
+      expect(service.load().themeMode, mode);
+    }
+
+    // 键名和存下去的值，Android 侧启动时也要照着读（MainActivity 定窗口底色用）
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('appearance.theme'), 'dark');
+    expect(AppThemeMode.fromStored('light'), AppThemeMode.light);
+    expect(AppThemeMode.fromStored('不认识的值'), AppThemeMode.system);
+    expect(AppThemeMode.fromStored(null), AppThemeMode.system);
   });
 }

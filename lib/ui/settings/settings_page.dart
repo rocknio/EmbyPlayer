@@ -12,28 +12,6 @@ import 'network_form.dart';
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('退出登录？'),
-        content: const Text('退出后要重新输入 Emby 的用户名和密码。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('退出'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await ref.read(appSettingsProvider.notifier).saveAccount(null);
-  }
-
   Future<void> _saveNetwork(
     BuildContext context,
     WidgetRef ref,
@@ -63,9 +41,8 @@ class SettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(appSettingsProvider);
     final node = ref.watch(nodeManagerProvider);
-    final account = settings.account;
+    final themeMode = ref.watch(appSettingsProvider.select((s) => s.themeMode));
     // 新的在前
     final events = node.events.reversed.toList(growable: false);
     final muted = Theme.of(context).textTheme.bodySmall
@@ -81,40 +58,42 @@ class SettingsPage extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InsetSectionCard(
-              title: '账号',
-              child: Column(
-                children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.person_outline, size: 20),
-                    ),
-                    title: Text(account?.userName ?? '未登录'),
-                    subtitle: Text(
-                      account == null || account.serverName.isEmpty
-                          ? 'Emby'
-                          : '${account.serverName} · Emby',
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: account == null
-                        ? null
-                        : TextButton.icon(
-                            onPressed: () => _logout(context, ref),
-                            icon: const Icon(Icons.logout, size: 18),
-                            label: const Text('退出登录'),
-                          ),
-                  ),
-                ],
+              title: '家里网络',
+              // 重连失败后点「去设置」就落在这张表单上：先告诉他最该查什么
+              subtitle: '连不上时先核对 token 和两边的节点名。保存后节点会按新设置重启。',
+              child: NetworkSettingsForm(
+                onSaved: (network) => _saveNetwork(context, ref, network),
               ),
             ),
             const SizedBox(height: 16),
+            // 深浅色。放在网络表单后面、诊断信息前面：改网络设置的人第一眼还是看到表单
             InsetSectionCard(
-              title: '家里网络',
-              subtitle: 'OpenP2P 节点这一侧的参数。保存后节点会按新设置重启。',
-              child: NetworkSettingsForm(
-                onSaved: (network) => _saveNetwork(context, ref, network),
+              title: '外观',
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  for (final mode in AppThemeMode.values) ...[
+                    if (mode != AppThemeMode.values.first)
+                      const Divider(indent: 16),
+                    ChoiceTile(
+                      icon: switch (mode) {
+                        AppThemeMode.system => Icons.brightness_auto_outlined,
+                        AppThemeMode.light => Icons.light_mode_outlined,
+                        AppThemeMode.dark => Icons.dark_mode_outlined,
+                      },
+                      title: mode.label,
+                      subtitle: switch (mode) {
+                        AppThemeMode.system => '系统切到深色模式时跟着变',
+                        AppThemeMode.light => '一直是浅色',
+                        AppThemeMode.dark => '一直是深色，适合夜里看片',
+                      },
+                      selected: themeMode == mode,
+                      onTap: () => ref
+                          .read(appSettingsProvider.notifier)
+                          .setThemeMode(mode),
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(height: 16),
@@ -156,7 +135,7 @@ class SettingsPage extends ConsumerWidget {
                   const ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('版本'),
-                    trailing: Text('0.1.0 · M1 连接层'),
+                    trailing: Text('0.3.0 · 观看模式'),
                   ),
                   if (DevConfig.hasOpenP2pToken)
                     ListTile(

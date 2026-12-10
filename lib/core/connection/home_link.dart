@@ -86,6 +86,7 @@ class LinkState {
     this.latencyMs,
     this.detail = '',
     this.changedAt,
+    this.reconnectRound = 0,
   });
 
   final LinkPhase phase;
@@ -106,7 +107,15 @@ class LinkState {
   /// 地址最近一次变化的时间。请求失败重试时用它判断地址是不是换过了。
   final DateTime? changedAt;
 
+  /// 断开轮次编号：每从在线/连接中掉到 offline 加一，在线时为 0。
+  /// 重连弹窗按它认「这还是同一次断开」——同一轮里重试失败不再换轮。
+  final int reconnectRound;
+
   bool get isOnline => phase == LinkPhase.online && base != null;
+
+  /// 断开重连中：offline 且带着轮次编号。冷启动没连上、使用中断开、
+  /// 回前台首轮探测失败都算，重连弹窗统一按这一种情形处理。
+  bool get isReconnecting => phase == LinkPhase.offline && reconnectRound != 0;
 
   LinkState copyWith({int? latencyMs}) => LinkState(
     phase: phase,
@@ -116,6 +125,7 @@ class LinkState {
     latencyMs: latencyMs ?? this.latencyMs,
     detail: detail,
     changedAt: changedAt,
+    reconnectRound: reconnectRound,
   );
 
   @override
@@ -128,11 +138,20 @@ class LinkState {
           other.server == server &&
           other.latencyMs == latencyMs &&
           other.detail == detail &&
-          other.changedAt == changedAt;
+          other.changedAt == changedAt &&
+          other.reconnectRound == reconnectRound;
 
   @override
-  int get hashCode =>
-      Object.hash(phase, path, base, server, latencyMs, detail, changedAt);
+  int get hashCode => Object.hash(
+    phase,
+    path,
+    base,
+    server,
+    latencyMs,
+    detail,
+    changedAt,
+    reconnectRound,
+  );
 }
 
 /// 到家里服务器的访问地址：选路、保持、切换。
@@ -212,6 +231,9 @@ class HomeLink {
   bool _probing = false;
   final Set<Object> _pins = {};
 
+  /// 断开轮次计数：每轮一个新编号，写进 [LinkState.reconnectRound]。
+  int _reconnectSerial = 0;
+
   static final DateTime _never = DateTime.fromMillisecondsSinceEpoch(
     0,
     isUtc: true,
@@ -256,8 +278,12 @@ class HomeLink {
   void updateConfig(HomeLinkConfig config) => _config = config;
 
   /// 立刻重新选路。正在选的话排在其后。
-  void refreshNow() {
+  ///
+  /// [eager]：用户手动点的重试。不等「广播找服务器」的冷却，马上重新找一遍——
+  /// 冷却期内点重试要是什么都不发生，这个按钮就成了摆设。
+  void refreshNow({bool eager = false}) {
     if (!_active) return;
+    if (eager) _lastDiscoveryAt = _never;
     _nextAttemptAt = now();
     unawaited(refresh());
   }
@@ -298,6 +324,10 @@ class HomeLink {
   /// 播放期间固定走当前的路：走在隧道上时不主动切回局域网，免得重开播放。
   /// 局域网断了被迫切隧道不受影响。
   void pin(Object owner) => _pins.add(owner);
+
+  /// 现在有没有被 pin 住（观看模式的页面在时会 pin 住，防止播放被换路打断）。
+  @visibleForTesting
+  bool get isPinned => _pins.isNotEmpty;
 
   void unpin(Object owner) {
     if (_pins.remove(owner) && _pins.isEmpty) _nextLanCheckAt = now();
@@ -400,6 +430,8 @@ class HomeLink {
         server: result.info,
         latencyMs: result.ms,
         changedAt: _state.base == base ? _state.changedAt : current,
+        // 连通了：清掉断开轮次，弹窗据此自动关闭
+        reconnectRound: 0,
       ),
     );
   }
@@ -409,6 +441,8 @@ class HomeLink {
     _downSince ??= current;
     final downFor = current.difference(_downSince!);
     _nextAttemptAt = current.add(downFor < fastWindow ? fastRetry : slowRetry);
+    // 新的一轮断开：刚从在线 / 连接中掉线才算；之后的重试失败沿用当前轮次
+    if (_state.phase != LinkPhase.offline) _reconnectSerial++;
     final String detail;
     if (!config.tunnelAvailable) {
       detail = hadLanCandidate
@@ -429,6 +463,7 @@ class HomeLink {
         server: _state.server,
         changedAt: _state.changedAt,
         detail: detail,
+        reconnectRound: _reconnectSerial,
       ),
     );
   }

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 页面背景，与 Dart 侧 AppPalette.bg 一致 -->
-    <color name="app_bg">#171411</color>
+    <!-- 浅色时的页面背景，与 Dart 侧 AppPalette.light.bg 一致 -->
+    <color name="app_bg">#F5F1EB</color>
+    <!-- 深色时的页面背景，与 Dart 侧 AppPalette.dark.bg 一致 -->
+    <color name="app_bg_dark">#171411</color>
+    <!-- 自适应图标的底色：陶土橙的上端色 -->
+    <color name="ic_launcher_background">#E1805A</color>
 </resources>

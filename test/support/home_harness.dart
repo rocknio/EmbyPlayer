@@ -1,6 +1,7 @@
 /// 界面测试用的假环境：节点、探测、发现、HTTP 都可控，设置存在内存里。
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,9 +14,11 @@ import 'package:embyplayer/core/emby/emby_models.dart';
 import 'package:embyplayer/core/settings/settings_service.dart';
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
+import 'package:embyplayer/ui/route_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openp2p_android/openp2p_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -84,9 +87,14 @@ class FakeProbe extends EmbyServerProbe {
 
   EmbyPublicServerInfo? info;
 
+  /// 不为 null 时探测先等它放行：用来停在「正在连接」的状态里。
+  Completer<void>? gate;
+
   @override
-  Future<EmbyPublicServerInfo?> probe(Uri base, {Duration? budget}) async =>
-      info;
+  Future<EmbyPublicServerInfo?> probe(Uri base, {Duration? budget}) async {
+    await gate?.future;
+    return info;
+  }
 }
 
 /// 自动发现的结果；默认是在局域网里找到了家里那台。
@@ -167,10 +175,17 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 }
 
 class HomeHarness {
-  HomeHarness._(this.container, this.node, this.adapter, this.preferences);
+  HomeHarness._(
+    this.container,
+    this.node,
+    this.probe,
+    this.adapter,
+    this.preferences,
+  );
 
   final ProviderContainer container;
   final FakeNode node;
+  final FakeProbe probe;
   final FakeAdapter adapter;
   final SharedPreferences preferences;
 
@@ -180,6 +195,9 @@ class HomeHarness {
   LinkState get link => container.read(homeLinkProvider);
 
   /// 建好假环境并显示 [home]。用完要调 [close]。
+  ///
+  /// [app] 默认给一个挂了 [routeObserver] 的 MaterialApp；要测挂在
+  /// `MaterialApp.builder` 上的组件（比如重连弹窗）时换自己的装配。
   static Future<HomeHarness> create(
     WidgetTester tester,
     Widget home, {
@@ -187,10 +205,13 @@ class HomeHarness {
     EmbyPublicServerInfo? probeInfo,
     FakeDiscovery? discovery,
     Object? Function(RequestOptions options)? onRequest,
+    List<Override> overrides = const [],
+    Widget Function(Widget home)? app,
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     final preferences = await SharedPreferences.getInstance();
     final node = FakeNode();
+    final probe = FakeProbe(probeInfo);
     final adapter = FakeAdapter(onRequest: onRequest);
     final container = ProviderContainer(
       overrides: [
@@ -200,11 +221,12 @@ class HomeHarness {
           (path) =>
               LogTailer(filePath: path, pollInterval: const Duration(days: 1)),
         ),
-        embyServerProbeProvider.overrideWithValue(FakeProbe(probeInfo)),
+        embyServerProbeProvider.overrideWithValue(probe),
         embyLanDiscoveryProvider.overrideWithValue(
           discovery ?? FakeDiscovery(),
         ),
         dioProvider.overrideWithValue(Dio()..httpClientAdapter = adapter),
+        ...overrides,
       ],
     );
     // 申请通知权限走原生通道；测试里没人应答的话，保存流程会一直等在那一步
@@ -212,21 +234,36 @@ class HomeHarness {
       const MethodChannel('embyplayer/system'),
       (call) async => true,
     );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    // 读启动参数（LabLaunch）同样走原生通道，测试里给空参数
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('embyplayer/lab'),
+      (call) async => const <String, Object?>{},
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('embyplayer/system'),
         null,
-      ),
-    );
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('embyplayer/lab'),
+        null,
+      );
+    });
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(theme: AppTheme.dark, home: home),
+        child: (app ?? _defaultApp)(home),
       ),
     );
     await settle(tester);
-    return HomeHarness._(container, node, adapter, preferences);
+    return HomeHarness._(container, node, probe, adapter, preferences);
   }
+
+  static Widget _defaultApp(Widget home) => MaterialApp(
+    theme: AppTheme.dark,
+    navigatorObservers: [routeObserver],
+    home: home,
+  );
 
   /// 让链路开始选路（正式运行里由 app.dart 在启动时做）。
   Future<void> startLink(WidgetTester tester) async {
@@ -250,6 +287,8 @@ Future<void> withHarness(
   EmbyPublicServerInfo? probeInfo,
   FakeDiscovery? discovery,
   Object? Function(RequestOptions options)? onRequest,
+  List<Override> overrides = const [],
+  Widget Function(Widget home)? app,
   required Future<void> Function(HomeHarness h) body,
 }) async {
   final h = await HomeHarness.create(
@@ -259,6 +298,8 @@ Future<void> withHarness(
     probeInfo: probeInfo,
     discovery: discovery,
     onRequest: onRequest,
+    overrides: overrides,
+    app: app,
   );
   try {
     await body(h);

@@ -49,6 +49,18 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(rememberedLanBase: base);
   }
 
+  /// 首次配置向导走完：根页面换成连接页，链路就绪后自动进入观看模式。
+  Future<void> markSetupDone() async {
+    await _service.markSetupDone();
+    state = state.copyWith(setupDone: true);
+  }
+
+  /// 切换深浅色，立刻生效并落盘。
+  Future<void> setThemeMode(AppThemeMode mode) async {
+    await _service.saveThemeMode(mode);
+    state = state.copyWith(themeMode: mode);
+  }
+
   /// 设备 Id 首次启动时生成，之后不再变：服务器用它区分设备，
   /// 「补发停止转码」也靠它认领本设备留下的任务。
   Future<void> ensureDeviceId() async {
@@ -209,7 +221,8 @@ class HomeLinkNotifier extends Notifier<LinkState> {
   /// 退到后台就停掉节拍探测，回来再恢复。
   void setActive(bool active) => link.setActive(active);
 
-  void refresh() => link.refreshNow();
+  /// [eager]：用户手动点的重试，不等自动发现的冷却。
+  void refresh({bool eager = false}) => link.refreshNow(eager: eager);
 
   /// 播放期间固定走当前的路（见 [HomeLink.pin]）。
   void pin(Object owner) => link.pin(owner);

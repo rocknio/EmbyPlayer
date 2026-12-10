@@ -342,4 +342,70 @@ void main() {
     expect(env.probes, isNotEmpty);
     expect(env.state.isOnline, isTrue);
   });
+
+  test('断开轮次：掉到 offline 换一轮，重试失败沿用，连通清零', () async {
+    // 冷启动：节点没起来，探测失败
+    await env.start();
+    expect(env.state.isReconnecting, isTrue);
+    final firstRound = env.state.reconnectRound;
+    expect(firstRound, greaterThan(0));
+
+    // 重试失败：还是同一次断开
+    env.advance(HomeLink.fastRetry);
+    await pumpEventQueue();
+    expect(env.state.reconnectRound, firstRound);
+
+    // 隧道通了：清零
+    env.reach[_tunnel] = _home;
+    env.advance(HomeLink.fastRetry);
+    await pumpEventQueue();
+    expect(env.state.isReconnecting, isFalse);
+    expect(env.state.reconnectRound, 0);
+
+    // 在线中断开：新一轮
+    env.reach.clear();
+    env.advance(HomeLink.keepaliveEvery);
+    await pumpEventQueue();
+    expect(env.state.isReconnecting, isTrue);
+    expect(env.state.reconnectRound, firstRound + 1);
+  });
+
+  test('没断开过就不算重连：在线与连接中都轮次为 0', () async {
+    env.reach[_lan] = _home;
+    env.link.updateConfig(
+      HomeLinkConfig(tunnelBase: _tunnel, rememberedLanBase: _lan),
+    );
+    // 初始 idle 状态：连接中之前
+    expect(env.state.isReconnecting, isFalse);
+    await env.start();
+    expect(env.state.isOnline, isTrue);
+    expect(env.state.reconnectRound, 0);
+  });
+
+  test('手动重试不等广播冷却：冷却期内也立刻重新找一遍', () async {
+    // 没有记住的地址：冷启动先广播找一次，没找到
+    env.discovered = null;
+    await env.start();
+    expect(env.state.phase, LinkPhase.offline);
+    expect(env.discoveries, 1);
+
+    // 冷却期内服务器出现在局域网里：普通的重新选路不再广播，还是连不上
+    env.discovered = EmbyServerAddress(
+      base: _lan,
+      serverId: 'home-server',
+      name: 'Mac-mini',
+    );
+    env.reach[_lan] = _home;
+    env.link.refreshNow();
+    await pumpEventQueue();
+    expect(env.state.isOnline, isFalse);
+    expect(env.discoveries, 1);
+
+    // 用户点的重试要立刻见效
+    env.link.refreshNow(eager: true);
+    await pumpEventQueue();
+    expect(env.state.isOnline, isTrue);
+    expect(env.state.path, HomePath.lan);
+    expect(env.discoveries, 2);
+  });
 }

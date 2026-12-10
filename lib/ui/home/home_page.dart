@@ -7,7 +7,6 @@ import '../../core/emby/emby_client.dart';
 import '../../core/emby/emby_models.dart';
 import '../../playback/playback_request.dart';
 import '../../providers.dart';
-import '../app_theme.dart';
 import '../connection/link_status.dart';
 import '../dev/player_test_page.dart';
 import '../error_text.dart';
@@ -248,7 +247,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     Text(
                       '试播',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppPalette.muted,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -297,12 +296,14 @@ class _MovieTile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const DecoratedBox(
-                    decoration: BoxDecoration(color: AppPalette.raised),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHigh,
+                    ),
                     child: Center(
                       child: Icon(
                         Icons.movie_outlined,
-                        color: AppPalette.muted,
+                        color: theme.colorScheme.onSurfaceVariant,
                         size: 32,
                       ),
                     ),
@@ -336,7 +337,7 @@ class _MovieTile extends StatelessWidget {
             Text(
               '$year',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppPalette.muted,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
         ],

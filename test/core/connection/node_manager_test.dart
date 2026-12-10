@@ -69,7 +69,7 @@ void main() {
     expect(await manager.ensureStarted(_network), isTrue);
     expect(node.starts, 1);
     expect(node.lastConfig?.token, _network.openP2pToken);
-    expect(node.lastConfig?.forward.peerNode, 'Home.Mini');
+    expect(node.lastConfig?.forwards.map((f) => f.peerNode), everyElement('Home.Mini'));
     expect(manager.state.running, isTrue);
 
     expect(await manager.ensureStarted(_network), isTrue);
@@ -77,7 +77,7 @@ void main() {
 
     await manager.ensureStarted(_network.copyWith(homeNode: 'Other.Node'));
     expect(node.starts, 2);
-    expect(node.lastConfig?.forward.peerNode, 'Other.Node');
+    expect(node.lastConfig?.forwards.map((f) => f.peerNode), everyElement('Other.Node'));
   });
 
   test('没配置 token 就不启动', () async {
