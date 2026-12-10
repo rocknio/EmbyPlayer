@@ -2,6 +2,6 @@
 <resources>
     <!-- 系统是深色模式：启动主题和常规主题指向深色那套。
          MainActivity 在启动时按 App 里存的深浅色选择换成对应的那套。 -->
-    <style name="LaunchTheme" parent="@style/LaunchTheme.Dark" />
-    <style name="NormalTheme" parent="@style/NormalTheme.Dark" />
+    <style name="LaunchTheme" parent="@style/LaunchThemeDark" />
+    <style name="NormalTheme" parent="@style/NormalThemeDark" />
 </resources>

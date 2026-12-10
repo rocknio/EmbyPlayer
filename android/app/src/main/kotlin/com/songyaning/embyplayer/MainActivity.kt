@@ -26,8 +26,8 @@ class MainActivity : FlutterActivity() {
         val dark = prefersDarkTheme()
         super.setTheme(
             when (resid) {
-                R.style.LaunchTheme -> if (dark) R.style.LaunchTheme_Dark else R.style.LaunchTheme_Light
-                R.style.NormalTheme -> if (dark) R.style.NormalTheme_Dark else R.style.NormalTheme_Light
+                R.style.LaunchTheme -> if (dark) R.style.LaunchThemeDark else R.style.LaunchThemeLight
+                R.style.NormalTheme -> if (dark) R.style.NormalThemeDark else R.style.NormalThemeLight
                 else -> resid
             }
         )
