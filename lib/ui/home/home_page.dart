@@ -199,7 +199,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('EmbyPlayer'),
+        title: const Text('云幕'),
         actions: [
           PopupMenuButton<QualityChoice>(
             tooltip: '画质',

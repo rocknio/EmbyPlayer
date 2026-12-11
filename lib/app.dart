@@ -10,7 +10,6 @@ import 'ui/app_theme.dart';
 import 'ui/connection/connection_page.dart';
 import 'ui/dev/lab_launch.dart';
 import 'ui/dev/validation_page.dart';
-import 'ui/route_observer.dart';
 import 'ui/setup/setup_page.dart';
 import 'ui/tunnel/reconnect_dialog.dart';
 
@@ -18,7 +17,7 @@ import 'ui/tunnel/reconnect_dialog.dart';
 ///
 /// - 用 adb 带上了 `lab_` 参数：整个 App 就是技术验证页，节点由它自己管，外壳这套不启动。
 /// - 还没走过配置向导：进向导。
-/// - 其余：连接页（链路就绪后自动进入观看模式）。
+/// - 其余：连接页（链路就绪后由用户点服务入口进入观看模式）。
 class EmbyPlayerApp extends ConsumerStatefulWidget {
   const EmbyPlayerApp({super.key});
 
@@ -122,7 +121,7 @@ class _EmbyPlayerAppState extends ConsumerState<EmbyPlayerApp>
         MediaQuery.platformBrightnessOf(context) == Brightness.dark,
     };
     return MaterialApp(
-      title: 'EmbyPlayer',
+      title: '云幕',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -134,7 +133,6 @@ class _EmbyPlayerAppState extends ConsumerState<EmbyPlayerApp>
       // 系统开了「减少动态效果」时深浅色直接切换，不做过渡
       themeAnimationDuration: AppMotion.of(context, AppMotion.swap),
       navigatorKey: navigatorKey,
-      navigatorObservers: [routeObserver],
       // 重连弹窗挂在 Navigator 外层，用模态路由盖住所有页面（含返回键），
       // 链路断开重连时挡住操作，连通后自动关闭。
       // 外面再包一层系统栏图标的明暗：没有顶栏的页面（配置向导）也得让

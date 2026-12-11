@@ -1,11 +1,8 @@
-"""生成 App 图标：拱门（隧道）+ 播放三角。
+"""生成「云幕」的 App 图标：和「云序」同一套语言（米白纸感 + 陶土橙）。
 
-记号就两个形：一个拱（回家的隧道口），开口里一个播放三角（看片）。
-几何画在 108×108 的网格上（Android 自适应图标的标准画布），按目标尺寸超采样后缩小。
-
-两种配色：
-  A 陶土橙底 + 米白记号（桌面上的亮块，最醒目）
-  B 暖黑底 + 陶土橙记号（和 App 内一致）
+记号：一块影院银幕（圆角屏幕框）+ 顶部垂褶檐幕（幕布）+ 银幕里一枚圆润播放芯。
+底：米白纸感微渐变圆角方块 + 一圈浅描边（和云序一致）；Android 旧版图标用满方块，
+自适应图标用同一张纸的渐变作背景、记号缩进安全区。
 
 用法：python tool/make_app_icon.py
 """
@@ -15,216 +12,307 @@ import os
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GRID = 108
+GRID = 512
+S = 4  # 超采样
 
-ACCENT = (217, 119, 82)
-ACCENT_TOP = (225, 128, 90)
-ACCENT_DARK = (196, 96, 62)
-CREAM = (251, 246, 239)
-INK = (23, 20, 17)
-INK_RAISED = (34, 28, 23)
+PAPER_TOP = (0xFC, 0xFB, 0xF8)
+PAPER_BOT = (0xF2, 0xEC, 0xE2)
+BORDER = (0xE5, 0xDD, 0xD0)
+TERRA = (0xB8, 0x5C, 0x38)
+ACCENT_TOP = (0xCE, 0x6D, 0x43)
+ACCENT_BOT = (0xA6, 0x4D, 0x2A)
 
-# 拱的几何（108 网格）
-ARCH_LEFT = 27.0
-ARCH_RIGHT = 81.0
-ARCH_TOP = 23.0
-ARCH_BOTTOM = 85.0
-ARCH_THICKNESS = 10.5
-# 播放三角：浮在拱的开口里，实心记号
-PLAY = [(43.5, 46.0), (43.5, 75.0), (66.0, 60.5)]
-
-
-def _supersample(size):
-    """目标越小，超采样倍数越高，边缘才干净。"""
-    return max(4, min(12, 2048 // max(1, size)))
+# 银幕的几何（512 网格）：圆角长方形，上下边向内部微弯
+# 银幕比画布小一圈，四周留白，别把图标塞满
+SCREEN = (108.0, 141.0, 404.0, 383.0, 30.0)  # left, top, right, bottom, radius
+EDGE_DIP = 7.0  # 上下边中点的内弯幅度
+SCREEN_STROKE = 17.0
+PLAY_CENTER = (256.0, 262.0)
+PLAY_SCALE = 0.59
 
 
-def mark_mask(size):
-    """记号的 alpha 掩膜：拱（开口挖空）+ 开口里的播放三角。"""
-    factor = _supersample(size)
-    px = size * factor
-    s = px / GRID
-    mask = Image.new('L', (px, px), 0)
-    d = ImageDraw.Draw(mask)
-
-    x0, x1 = ARCH_LEFT * s, ARCH_RIGHT * s
-    y0, y1 = ARCH_TOP * s, ARCH_BOTTOM * s
-    half = (x1 - x0) / 2
-    t = ARCH_THICKNESS * s
-
-    # 拱：上半圆 + 下半矩形
-    d.ellipse([x0, y0, x1, y0 + 2 * half], fill=255)
-    d.rectangle([x0, y0 + half, x1, y1], fill=255)
-
-    # 开口：同样形状缩一圈，底边开到外面（拱门是通的）
-    ix0, ix1 = x0 + t, x1 - t
-    iy0 = y0 + t
-    ihalf = (ix1 - ix0) / 2
-    d.ellipse([ix0, iy0, ix1, iy0 + 2 * ihalf], fill=0)
-    d.rectangle([ix0, iy0 + ihalf, ix1, y1 + 4 * s], fill=0)
-
-    # 播放三角：开口里的实心记号
-    d.polygon([(x * s, y * s) for x, y in PLAY], fill=255)
-    return mask
+def _lerp(c1, c2, t):
+    t = max(0.0, min(1.0, t))
+    return tuple(round(c1[i] + (c2[i] - c1[i]) * t) for i in range(3))
 
 
-def draw_mark(size, color):
-    """透明底上的记号（铺满画布，供圆角方块图标用）。"""
-    factor = _supersample(size)
-    px = size * factor
-    img = Image.new('RGBA', (px, px), color + (0,))
-    img.putalpha(mark_mask(size))
-    return img.resize((size, size), Image.LANCZOS)
+def _vertical_gradient(size, top, bottom):
+    strip = Image.new('RGBA', (1, size))
+    px = strip.load()
+    for y in range(size):
+        r, g, b = _lerp(top, bottom, y / max(1, size - 1))
+        px[0, y] = (r, g, b, 255)
+    return strip.resize((size, size), Image.NEAREST)
 
 
-# 自适应图标的安全区是直径 66dp 的圆；记号缩到 0.78 才不会被圆形遮罩切到
-GLYPH_SCALE = 0.78
-
-
-def draw_glyph(size, color):
-    """自适应图标前景：整块 108dp 画布，记号缩进安全区居中。"""
-    inner = max(1, round(size * GLYPH_SCALE))
-    glyph = draw_mark(inner, color)
-    canvas = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    offset = (size - inner) // 2
-    canvas.alpha_composite(glyph, (offset, offset))
-    return canvas
-
-
-def tile(size, top_color, bottom_color, radius_ratio=0.225, circle=False):
-    """圆角方块（或圆形）底，带一点自上而下的明暗。"""
-    factor = _supersample(size)
-    px = size * factor
-    grad = Image.new('RGBA', (px, px))
-    gd = ImageDraw.Draw(grad)
-    for y in range(px):
-        f = y / max(1, px - 1)
-        gd.line(
-            [(0, y), (px, y)],
-            fill=tuple(
-                round(top_color[i] + (bottom_color[i] - top_color[i]) * f)
-                for i in range(3)
+def _cubic(p0, p1, p2, p3, steps=24):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        mt = 1 - t
+        pts.append(
+            (
+                mt**3 * p0[0]
+                + 3 * mt**2 * t * p1[0]
+                + 3 * mt * t**2 * p2[0]
+                + t**3 * p3[0],
+                mt**3 * p0[1]
+                + 3 * mt**2 * t * p1[1]
+                + 3 * mt * t**2 * p2[1]
+                + t**3 * p3[1],
             )
-            + (255,),
         )
-    mask = Image.new('L', (px, px), 0)
-    md = ImageDraw.Draw(mask)
-    if circle:
-        md.ellipse([0, 0, px, px], fill=255)
+    return pts
+
+
+def _play_polygon(scale, center):
+    """云序同款圆润播放三角（紧凑版），缩放到 [scale] 并平移到 [center]。"""
+    # 原始包围盒 x 232..328 / y 189..323，中心 (280, 256)
+    segs = [
+        ((232, 204), (232, 195), (242, 189), (250, 194)),
+        ((320, 244), (328, 249), (328, 263), (320, 268)),
+        ((250, 318), (242, 323), (232, 317), (232, 308)),
+    ]
+    pts = []
+    for p0, p1, p2, p3 in segs:
+        pts.extend(_cubic(p0, p1, p2, p3, 20))
+    ox, oy = 280.0, 256.0
+    return [
+        ((x - ox) * scale + center[0], (y - oy) * scale + center[1])
+        for x, y in pts
+    ]
+
+
+def _stamp_line(draw, points, width, color):
+    """圆头粗线：整段描线（joint=curve），两端补圆头。"""
+    w = max(1, round(width))
+    draw.line(points, fill=color, width=w, joint='curve')
+    half = width / 2
+    for x, y in (points[0], points[-1]):
+        draw.ellipse([x - half, y - half, x + half, y + half], fill=color)
+
+
+def _screen_path(px):
+    """银幕轮廓：圆角长方形，上下两条边向内部微弯（弧形银幕）。
+
+    返回按 px 缩放的采样点（闭合）。
+    """
+    s = px / GRID
+    left, top, right, bottom, radius = SCREEN
+    r = radius
+    dip = EDGE_DIP
+    pts = []
+
+    # 上边：从左到右，中点向下微弯
+    pts += _quad((left + r, top), (256.0, top + 2 * dip), (right - r, top), steps=60)
+    # 右上圆角
+    pts += _arc(right - r, top + r, r, -90, 0)
+    # 右边
+    pts += [(right, top + r), (right, bottom - r)]
+    # 右下圆角
+    pts += _arc(right - r, bottom - r, r, 0, 90)
+    # 下边：从右到左，中点向上微弯
+    pts += _quad((right - r, bottom), (256.0, bottom - 2 * dip), (left + r, bottom), steps=60)
+    # 左下圆角
+    pts += _arc(left + r, bottom - r, r, 90, 180)
+    # 左边
+    pts += [(left, bottom - r), (left, top + r)]
+    # 左上圆角
+    pts += _arc(left + r, top + r, r, 180, 270)
+    return [(x * s, y * s) for x, y in pts]
+
+
+def _quad(p0, control, p1, steps=24):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        mt = 1 - t
+        pts.append(
+            (
+                mt * mt * p0[0] + 2 * mt * t * control[0] + t * t * p1[0],
+                mt * mt * p0[1] + 2 * mt * t * control[1] + t * t * p1[1],
+            )
+        )
+    return pts
+
+
+def _arc(cx, cy, r, start_deg, end_deg, steps=20):
+    import math
+
+    pts = []
+    for i in range(steps + 1):
+        a = math.radians(start_deg + (end_deg - start_deg) * (i / steps))
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def _play_layer(px, mono):
+    """银幕里的播放三角：陶土渐变（单色层纯色）。"""
+    s = px / GRID
+    if mono:
+        fill = Image.new('RGBA', (px, px), (255, 255, 255, 255))
     else:
-        md.rounded_rectangle([0, 0, px, px], radius_ratio * px, fill=255)
-    grad.putalpha(mask)
-    return grad.resize((size, size), Image.LANCZOS)
-
-
-def compose(size, bg, mark):
-    out = bg.copy()
-    out.alpha_composite(mark)
+        fill = _vertical_gradient(px, ACCENT_TOP, ACCENT_BOT)
+    mask = Image.new('L', (px, px), 0)
+    ImageDraw.Draw(mask).polygon(
+        [(x * s, y * s) for x, y in _play_polygon(PLAY_SCALE, PLAY_CENTER)],
+        fill=255,
+    )
+    out = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+    out.alpha_composite(
+        Image.composite(fill, Image.new('RGBA', (px, px), (0, 0, 0, 0)), mask)
+    )
     return out
 
 
-def icon(size, bg_colors, mark_color, circle=False):
-    return compose(
-        size,
-        tile(size, bg_colors[0], bg_colors[1], circle=circle),
-        draw_mark(size, mark_color),
-    )
+def _mark_layer_px(px, scale=1.0, mono=False):
+    """微弯银幕 + 播放芯，尺寸 px×px。mono 时整层一个纯色（主题图标用）。"""
+    layer = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    color = (255, 255, 255, 255) if mono else TERRA + (round(255 * 0.42),)
+    _stamp_line(d, _screen_path(px) + [_screen_path(px)[0]], SCREEN_STROKE * px / GRID, color)
+    layer.alpha_composite(_play_layer(px, mono))
+
+    if scale != 1.0:
+        inner = max(1, round(px * scale))
+        glyph = layer.resize((inner, inner), Image.LANCZOS)
+        out = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+        off = (px - inner) // 2
+        out.alpha_composite(glyph, (off, off))
+        layer = out
+    return layer
 
 
-def save(img, path):
+def _mark_layer(size):
+    """按目标尺寸出记号图层（超采样后缩回）。"""
+    return _mark_layer_px(size * S).resize((size, size), Image.LANCZOS)
+
+
+def _paper(size, radius_ratio=114 / 512, circle=False, border=True):
+    px = size * S
+    paper = _vertical_gradient(px, PAPER_TOP, PAPER_BOT)
+    mask = Image.new('L', (px, px), 0)
+    d = ImageDraw.Draw(mask)
+    if circle:
+        d.ellipse([0, 0, px, px], fill=255)
+    else:
+        d.rounded_rectangle([0, 0, px, px], round(radius_ratio * px), fill=255)
+    paper.putalpha(mask)
+    if border and not circle:
+        line = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+        ImageDraw.Draw(line).rounded_rectangle(
+            [2 * S, 2 * S, px - 2 * S, px - 2 * S],
+            round(radius_ratio * px),
+            outline=BORDER + (255,),
+            width=2 * S,
+        )
+        line.putalpha(
+            Image.composite(line.split()[3], Image.new('L', (px, px), 0), mask)
+        )
+        paper = Image.alpha_composite(paper, line)
+    return paper.resize((size, size), Image.LANCZOS)
+
+
+def icon_squircle(size):
+    out = _paper(size)
+    out.alpha_composite(_mark_layer(size))
+    return out
+
+
+def icon_solid(size):
+    """满方块（旧版 Android 密度图 / 商店图）：启动器自己会做遮罩。"""
+    px = size * S
+    out = _vertical_gradient(px, PAPER_TOP, PAPER_BOT)
+    out.alpha_composite(_mark_layer_px(px))
+    return out.resize((size, size), Image.LANCZOS)
+
+
+def icon_circle(size):
+    out = _paper(size, circle=True, border=False)
+    out.alpha_composite(_mark_layer(size))
+    return out
+
+
+def glyph_only(size, scale, mono=False):
+    layer = _mark_layer_px(size * S, scale=scale, mono=mono)
+    return layer.resize((size, size), Image.LANCZOS)
+
+
+def save(img, path, size=None):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if size:
+        img = img.resize((size, size), Image.LANCZOS)
     img.save(path)
 
 
-def preview_sheet(variants):
-    """每种配色一行，四档尺寸各占一格；浅底、深底各排一遍；最后一行是圆形遮罩。"""
+def preview_sheet():
     sizes = (192, 96, 48, 32)
-    cell_w = max(sizes) + 32
     pad = 24
-    width = pad * 2 + cell_w * len(sizes)
-    row_h = max(sizes) + 32
-    height = pad * 2 + row_h * (len(variants) * 2 + 2)
+    cell = max(sizes) + 40
+    width = pad * 2 + cell * len(sizes)
+    height = pad * 2 + cell * 2
     sheet = Image.new('RGBA', (width, height), (245, 241, 235, 255))
     d = ImageDraw.Draw(sheet)
-    background = (245, 241, 235, 255)
-    dark = (23, 20, 17, 255)
-    row = 0
-    for bg in (background, dark):
-        for name, make in variants:
-            top = pad + row * row_h
-            d.rectangle([0, top - 8, width, top + row_h - 8], fill=bg)
-            for col, size in enumerate(sizes):
-                img = make(size)
-                x = pad + col * cell_w + (cell_w - size) // 2
-                y = top + (row_h - 16 - size) // 2
-                sheet.alpha_composite(img, (x, y))
-            row += 1
-    # 圆形遮罩下的样子（自适应图标在圆角/圆形桌面上的实际显示）
-    for bg in (background, dark):
-        top = pad + row * row_h
-        d.rectangle([0, top - 8, width, top + row_h - 8], fill=bg)
+    for row, bg in enumerate(((245, 241, 235, 255), (23, 20, 17, 255))):
+        top = pad + row * cell
+        d.rectangle([0, top - pad // 2, width, top + cell - pad // 2], fill=bg)
         for col, size in enumerate(sizes):
-            circle = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-            ImageDraw.Draw(circle).ellipse([0, 0, size - 1, size - 1], fill=ACCENT_TOP + (255,))
-            circle.alpha_composite(draw_glyph(size, CREAM))
-            x = pad + col * cell_w + (cell_w - size) // 2
-            y = top + (row_h - 16 - size) // 2
-            sheet.alpha_composite(circle, (x, y))
-        row += 1
+            img = icon_squircle(size)
+            sheet.alpha_composite(
+                img,
+                (pad + col * cell + (cell - size) // 2, top + (cell - size) // 2),
+            )
     return sheet
 
 
 def main():
-    variant_a = lambda size: icon(size, (ACCENT_TOP, ACCENT_DARK), CREAM)  # noqa: E731
-    variant_b = lambda size: icon(size, (INK_RAISED, INK), ACCENT)  # noqa: E731
-    variant_round = lambda size: icon(  # noqa: E731
-        size, (ACCENT_TOP, ACCENT_DARK), CREAM, circle=True
-    )
-
     out = os.path.join(ROOT, 'assets', 'icon')
-    save(variant_a(1024), os.path.join(out, 'icon.png'))
-    save(variant_b(1024), os.path.join(out, 'icon_dark_tile.png'))
-    save(
-        preview_sheet([('A 陶土橙底', variant_a), ('B 暖黑底', variant_b)]),
-        os.path.join(ROOT, 'build', 'icon', 'preview.png'),
-    )
+    save(icon_squircle(1024), os.path.join(out, 'icon.png'))
+    save(icon_solid(1024), os.path.join(out, 'icon_square.png'))
+    save(preview_sheet(), os.path.join(ROOT, 'build', 'icon', 'preview.png'))
 
     res = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res')
     densities = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
     for name, scale in densities.items():
         folder = os.path.join(res, f'mipmap-{name}')
-        save(variant_a(round(48 * scale)), os.path.join(folder, 'ic_launcher.png'))
-        save(variant_round(round(48 * scale)), os.path.join(folder, 'ic_launcher_round.png'))
-        # 自适应图标前景：108dp 画布，记号缩进安全区
-        save(draw_glyph(round(GRID * scale), CREAM), os.path.join(folder, 'ic_launcher_foreground.png'))
-        # Android 13 主题图标的单色层
+        save(icon_solid(round(48 * scale)), os.path.join(folder, 'ic_launcher.png'))
+        save(icon_circle(round(48 * scale)), os.path.join(folder, 'ic_launcher_round.png'))
+        save(glyph_only(round(108 * scale), 0.72), os.path.join(folder, 'ic_launcher_foreground.png'))
         save(
-            draw_glyph(round(GRID * scale), (255, 255, 255)),
+            glyph_only(round(108 * scale), 0.72, mono=True),
             os.path.join(folder, 'ic_launcher_monochrome.png'),
         )
 
+    drawable = os.path.join(res, 'drawable')
+    os.makedirs(drawable, exist_ok=True)
+    io.open(
+        os.path.join(drawable, 'ic_launcher_background.xml'),
+        'w',
+        encoding='utf-8',
+        newline='\n',
+    ).write(
+        '''<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标底色：和「云序」同一张米白纸，自上而下的极轻渐变 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:startColor="#FCFBF8"
+        android:endColor="#F2ECE2"
+        android:angle="270" />
+</shape>
+'''
+    )
     anydpi = os.path.join(res, 'mipmap-anydpi-v26')
     os.makedirs(anydpi, exist_ok=True)
-    adaptive = """<?xml version="1.0" encoding="utf-8"?>
+    adaptive = '''<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
     <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
-"""
+'''
     for name in ('ic_launcher.xml', 'ic_launcher_round.xml'):
         io.open(os.path.join(anydpi, name), 'w', encoding='utf-8', newline='\n').write(adaptive)
-
-    colors = os.path.join(res, 'values', 'colors.xml')
-    s = io.open(colors, encoding='utf-8').read()
-    if 'ic_launcher_background' not in s:
-        s = s.replace(
-            '</resources>',
-            '    <!-- 自适应图标的底色：陶土橙的上端色 -->\n'
-            '    <color name="ic_launcher_background">#E1805A</color>\n'
-            '</resources>',
-        )
-        io.open(colors, 'w', encoding='utf-8', newline='\n').write(s)
     print('icons written')
 
 

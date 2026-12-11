@@ -135,7 +135,7 @@ class SettingsPage extends ConsumerWidget {
                   const ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('版本'),
-                    trailing: Text('0.4.0 · 观看模式'),
+                    trailing: Text('0.5.0 · 观看模式'),
                   ),
                   if (DevConfig.hasOpenP2pToken)
                     ListTile(

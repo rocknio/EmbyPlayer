@@ -5,107 +5,30 @@ import '../../core/connection/home_link.dart';
 import '../../core/settings/app_settings.dart';
 import '../../providers.dart';
 import '../app_theme.dart';
-import '../route_observer.dart';
 import '../settings/settings_page.dart';
 import 'link_status.dart';
 import '../viewing/viewing_page.dart';
 
 /// 连接页：隧道建立进度的展示，也是进入观看模式的唯一入口。
 ///
-/// 链路就绪（局域网或隧道任一条通了）就自动进入观看模式；断线恢复也一样。
-/// 链路断开重连时整个 App 被 `TunnelReconnectHost` 的弹窗盖住，弹窗连通关闭后
-/// 这里补上自动进入。用户从观看模式退回来时停留在这里，点按钮随时再进。
+/// 链路就绪（局域网或隧道任一条通了）之后停在这一页，由用户点服务入口进去：
+/// 自动跳进网页会把人从「看一眼状态」的意图里拽走，回到家想先确认走的是哪条路
+/// 也来不及看。链路断开重连时整个 App 被 `TunnelReconnectHost` 的弹窗盖住，
+/// 连通后弹窗关闭，仍然停在这页。
 ///
 /// 家里同一台机器上跑着两个服务：Emby 和 LunaTV，入口平级摆放。
-class ConnectionPage extends ConsumerStatefulWidget {
+class ConnectionPage extends ConsumerWidget {
   const ConnectionPage({super.key});
 
   @override
-  ConsumerState<ConnectionPage> createState() => _ConnectionPageState();
-}
-
-/// 观看模式的去处：家里服务器上的两个网页端服务。
-enum ViewTarget { emby, luna }
-
-extension on ViewTarget {
-  /// 显示名、图标、一句话说明：入口卡片和观看模式的文案都从这里取。
-  String get title => switch (this) {
-    ViewTarget.emby => 'Emby',
-    ViewTarget.luna => 'LunaTV',
-  };
-
-  IconData get icon => switch (this) {
-    ViewTarget.emby => Icons.live_tv_outlined,
-    ViewTarget.luna => Icons.local_movies_outlined,
-  };
-
-  String get description => switch (this) {
-    ViewTarget.emby => '家庭影库',
-    ViewTarget.luna => '聚合观影',
-  };
-}
-
-class _ConnectionPageState extends ConsumerState<ConnectionPage>
-    with RouteAware {
-  /// 这一轮在线里已经自动进过观看模式没有。断线时清掉，恢复后才会再自动进。
-  bool _autoEntered = false;
-
-  /// 本次会话里上次进的是哪个服务；自动进入时接着上次的进。冷启动默认 Emby。
-  ViewTarget _lastTarget = ViewTarget.emby;
-
-  @override
-  void initState() {
-    super.initState();
-    // 挂上来时就已经在线（比如在家直连）：直接进观看模式
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (ref.read(homeLinkProvider).isOnline) _autoEnter();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (route != null) routeObserver.subscribe(this, route);
-  }
-
-  @override
-  void dispose() {
-    routeObserver.unsubscribe(this);
-    super.dispose();
-  }
-
-  /// 盖在上面的路由（重连弹窗、设置页、观看模式）退掉了：要是这轮还没自动进过
-  /// 观看模式而且现在在线，补上——重连弹窗连通关闭后走的就是这条路。
-  ///
-  /// 不能在这里直接 push：didPopNext 是在上一条路由的 pop 过程（导航器历史
-  /// 刷新）里同步调进来的，此刻再 push 属于重入，会把正在退场的弹窗路由卡在
-  /// 半路——退不干净也挡住后面的路由。挪到本帧结束后再做。
-  @override
-  void didPopNext() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _autoEnter();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // 就绪的边沿：自动进入。这里只能写在 build 里（Riverpod 管订阅）。
-    ref.listen(homeLinkProvider.select((s) => s.isOnline), (previous, online) {
-      if (online) {
-        _autoEnter();
-      } else {
-        _autoEntered = false;
-      }
-    });
+  Widget build(BuildContext context, WidgetRef ref) {
     final link = ref.watch(homeLinkProvider);
     // 连不上时卡片下面有一个「重试」按钮，状态条里就不再放重试图标
     final offline = !link.isOnline && link.phase == LinkPhase.offline;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('EmbyPlayer'),
+        title: const Text('云幕'),
         actions: [
           IconButton(
             tooltip: '设置',
@@ -153,7 +76,8 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage>
                                 child: _ServiceTile(
                                   target: ViewTarget.emby,
                                   enabled: link.isOnline,
-                                  onTap: () => _enter(ViewTarget.emby),
+                                  onTap: () =>
+                                      _enter(context, ref, ViewTarget.emby),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -161,14 +85,15 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage>
                                 child: _ServiceTile(
                                   target: ViewTarget.luna,
                                   enabled: link.isOnline,
-                                  onTap: () => _enter(ViewTarget.luna),
+                                  onTap: () =>
+                                      _enter(context, ref, ViewTarget.luna),
                                 ),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 24),
-                        _underEntries(link),
+                        _underEntries(context, ref, link),
                       ],
                     ),
                   ),
@@ -182,7 +107,7 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage>
   }
 
   /// 服务卡片下面那一块：就绪时一句说明，连不上时给重试，连接中什么都不放。
-  Widget _underEntries(LinkState link) {
+  Widget _underEntries(BuildContext context, WidgetRef ref, LinkState link) {
     final theme = Theme.of(context);
     if (link.isOnline) {
       return Text(
@@ -200,15 +125,6 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage>
       label: const Text('重试'),
       onPressed: () => ref.read(homeLinkProvider.notifier).refresh(eager: true),
     );
-  }
-
-  /// 隧道就绪 → 自动进入观看（唯一路径）。连接页不在台前（比如正开着设置页）
-  /// 时不抢导航，用户回来后自己点按钮。
-  void _autoEnter() {
-    if (_autoEntered) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    _autoEntered = true;
-    _enter(_lastTarget);
   }
 
   /// 某个服务的观看地址：跟当前选路同一条路。
@@ -232,11 +148,10 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage>
     };
   }
 
-  void _enter(ViewTarget target) {
+  void _enter(BuildContext context, WidgetRef ref, ViewTarget target) {
     final link = ref.read(homeLinkProvider);
     final base = _baseFor(target, link, ref.read(appSettingsProvider).network);
     if (base == null) return;
-    _lastTarget = target;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -244,6 +159,27 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage>
       ),
     );
   }
+}
+
+/// 观看模式的去处：家里服务器上的两个网页端服务。
+enum ViewTarget { emby, luna }
+
+extension on ViewTarget {
+  /// 显示名、图标、一句话说明：入口卡片和观看模式的文案都从这里取。
+  String get title => switch (this) {
+    ViewTarget.emby => 'Emby',
+    ViewTarget.luna => 'LunaTV',
+  };
+
+  IconData get icon => switch (this) {
+    ViewTarget.emby => Icons.live_tv_outlined,
+    ViewTarget.luna => Icons.local_movies_outlined,
+  };
+
+  String get description => switch (this) {
+    ViewTarget.emby => '家庭影库',
+    ViewTarget.luna => '聚合观影',
+  };
 }
 
 /// 服务入口卡片：连接页的两个一级入口。

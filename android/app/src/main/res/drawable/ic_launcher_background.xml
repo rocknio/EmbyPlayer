@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标底色：和「云序」同一张米白纸，自上而下的极轻渐变 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:startColor="#FCFBF8"
+        android:endColor="#F2ECE2"
+        android:angle="270" />
+</shape>

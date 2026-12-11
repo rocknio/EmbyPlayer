@@ -42,7 +42,7 @@ void main() {
       tester,
       const SetupPage(),
       body: (h) async {
-        expect(find.text('EmbyPlayer'), findsOneWidget);
+        expect(find.text('云幕'), findsOneWidget);
         expect(find.textContaining('Emby 和 LunaTV'), findsOneWidget);
         expect(find.textContaining('只需一步'), findsOneWidget);
         // 要准备的两样东西，填的时候才知道要去哪找就晚了

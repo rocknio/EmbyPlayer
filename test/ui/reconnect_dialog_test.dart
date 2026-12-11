@@ -1,6 +1,5 @@
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
-import 'package:embyplayer/ui/route_observer.dart';
 import 'package:embyplayer/ui/settings/settings_page.dart';
 import 'package:embyplayer/ui/tunnel/reconnect_dialog.dart';
 import 'package:flutter/material.dart';
@@ -15,7 +14,6 @@ Widget Function(Widget home) withHost(
   ThemeData? theme,
 }) => (home) => MaterialApp(
       navigatorKey: key,
-      navigatorObservers: [routeObserver],
       theme: theme ?? AppTheme.dark,
       builder: (context, child) =>
           TunnelReconnectHost(navigatorKey: key, child: child!),

@@ -68,7 +68,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// 出错（连不上）
   final Color bad;
 
-  /// 模态遮罩。深到不透出下层的状态：重连时下层写着「连不上」，不该和弹窗同屏
+  /// 模态遮罩：压暗下层但看得见轮廓，不把整块屏幕埋掉
   final Color scrim;
 
   /// 深色那套：多半是在暗处看片。
@@ -86,7 +86,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     good: Color(0xFF7FAE8C),
     warn: Color(0xFFD9A94E),
     bad: Color(0xFFE5836A),
-    scrim: Color(0xF7171411),
+    scrim: Color(0xB0171411),
   );
 
   /// 浅色那套：同一族暖色换成纸白底。
@@ -104,7 +104,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     good: Color(0xFF2F6B47),
     warn: Color(0xFF7A5310),
     bad: Color(0xFFA63A20),
-    scrim: Color(0xF2221C17),
+    scrim: Color(0x99221C17),
   );
 
   /// 主色的淡底：图标底板、选中行。

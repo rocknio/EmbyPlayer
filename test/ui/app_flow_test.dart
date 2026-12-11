@@ -44,14 +44,14 @@ const _configured = <String, Object>{
 };
 
 void main() {
-  testWidgets('整体（冷启动没连上）：向导不弹、弹窗 stepper 盖住；连通后自动进观看模式', (tester) {
+  testWidgets('整体（冷启动没连上）：向导不弹、弹窗 stepper 盖住；连通后停在连接页', (tester) {
     final created = <_FakeWebView>[];
     return withHarness(
       tester,
       const EmbyPlayerApp(),
       prefs: _configured,
       // 冷启动：哪都不通，隧道要慢慢建
-      // EmbyPlayerApp 自带 MaterialApp，不能再包一层（routeObserver 会挂到两个导航器上）
+      // EmbyPlayerApp 自带 MaterialApp，不能再包一层
       app: (home) => home,
       overrides: [
         viewingWebViewFactoryProvider.overrideWithValue((base, callbacks) {
@@ -73,17 +73,24 @@ void main() {
         h.container.read(homeLinkProvider.notifier).refresh();
         await settle(tester);
 
-        // 弹窗自动关闭，链路就绪后自动进入观看模式（单一路径）。
+        // 弹窗自动关闭；就绪只是让入口可点，不替用户跳页。
         // 首轮选路已把一次局域网发现用掉（10 秒冷却内），恢复走的是隧道
         expect(find.byType(TunnelReconnectDialog), findsNothing);
+        expect(created, isEmpty);
+        expect(find.byKey(const Key('fake-webview')), findsNothing);
+        expect(find.text('Emby'), findsOneWidget);
+        expect(find.text('LunaTV'), findsOneWidget);
+
+        // 点入口才进，地址是隧道那条
+        await tester.tap(find.text('Emby'));
+        await settle(tester);
         expect(created, hasLength(1));
         expect(created.single.base, Uri.parse('http://127.0.0.1:18096'));
-        expect(find.byKey(const Key('fake-webview')), findsOneWidget);
       },
     );
   });
 
-  testWidgets('整体（在家直连）：不弹窗，就绪后直接自动进观看模式', (tester) {
+  testWidgets('整体（在家直连）：不弹窗，就绪后停在连接页，入口可点', (tester) {
     final created = <_FakeWebView>[];
     return withHarness(
       tester,
@@ -101,6 +108,11 @@ void main() {
       body: (h) async {
         await settle(tester);
         expect(find.byType(TunnelReconnectDialog), findsNothing);
+        expect(created, isEmpty);
+        expect(find.text('局域网'), findsOneWidget);
+
+        await tester.tap(find.text('Emby'));
+        await settle(tester);
         expect(created, hasLength(1));
         expect(created.single.base, lanBase);
         expect(find.byKey(const Key('fake-webview')), findsOneWidget);
@@ -124,6 +136,8 @@ void main() {
         }),
       ],
       body: (h) async {
+        await settle(tester);
+        await tester.tap(find.text('Emby'));
         await settle(tester);
         expect(find.byKey(const Key('fake-webview')), findsOneWidget);
 

@@ -21,7 +21,7 @@ import '../widgets.dart';
 ///
 /// 填到一半会随手存草稿：切去复制 token 时被系统回收，回来接着填。
 /// 点「保存并连接」才一次性落盘；保存后根页面换成连接页，链路断开重连时
-/// 重连弹窗会接着展示连接进度，连通后自动进入观看模式。
+/// 重连弹窗会接着展示连接进度；连通后停在连接页，由用户点入口进入。
 /// Emby 的登录在网页端里做、由网页自己记住，App 不要求登录。
 class SetupPage extends ConsumerStatefulWidget {
   const SetupPage({super.key});
@@ -458,7 +458,7 @@ class _SetupPageState extends ConsumerState<SetupPage> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    'EmbyPlayer',
+                    '云幕',
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,

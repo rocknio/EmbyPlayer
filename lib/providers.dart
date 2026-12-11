@@ -50,7 +50,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(rememberedLanBase: base);
   }
 
-  /// 首次配置向导走完：根页面换成连接页，链路就绪后自动进入观看模式。
+  /// 首次配置向导走完：根页面换成连接页，链路就绪后由用户点入口进入。
   Future<void> markSetupDone() async {
     await _service.markSetupDone();
     state = state.copyWith(setupDone: true);

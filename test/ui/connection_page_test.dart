@@ -42,13 +42,11 @@ class _FakeWebView implements ViewingWebView {
 }
 
 List<Override> _useFakeWebView(List<_FakeWebView> created) => [
-  viewingWebViewFactoryProvider.overrideWithValue(
-    (base, callbacks) {
-      final fake = _FakeWebView(base, callbacks);
-      created.add(fake);
-      return fake;
-    },
-  ),
+  viewingWebViewFactoryProvider.overrideWithValue((base, callbacks) {
+    final fake = _FakeWebView(base, callbacks);
+    created.add(fake);
+    return fake;
+  }),
 ];
 
 /// 已完成配置、没配 OpenP2P（只在家里局域网用）：这时没有重连弹窗盖着，
@@ -105,7 +103,7 @@ void main() {
     );
   });
 
-  testWidgets('链路就绪：自动进入观看模式，加载当前选路地址', (tester) {
+  testWidgets('链路就绪：停在连接页，不自动跳进观看模式', (tester) {
     final created = <_FakeWebView>[];
     return withHarness(
       tester,
@@ -115,16 +113,26 @@ void main() {
       body: (h) async {
         await h.startLink(tester);
 
+        // 就绪只是让入口变成可点：不替用户跳页
+        expect(created, isEmpty);
+        expect(find.byKey(const Key('fake-webview')), findsNothing);
+        expect(find.text('局域网'), findsOneWidget);
+        expect(find.text('Emby'), findsOneWidget);
+        expect(find.text('LunaTV'), findsOneWidget);
+        // 状态条收成一行：排查用的节点行不在这页
+        expect(find.textContaining('节点：'), findsNothing);
+
+        // 点入口才进，地址走当前选路
+        await tester.tap(find.text('Emby'));
+        await settle(tester);
         expect(created, hasLength(1));
         expect(created.single.base, lanBase);
         expect(find.byKey(const Key('fake-webview')), findsOneWidget);
-        // 状态条收成一行：排查用的节点行不在这页
-        expect(find.textContaining('节点：'), findsNothing);
       },
     );
   });
 
-  testWidgets('从观看模式退回来：停在本页，不再自动进；点入口可以再进', (tester) {
+  testWidgets('从观看模式退回来：停在本页，点入口可以再进', (tester) {
     final created = <_FakeWebView>[];
     return withHarness(
       tester,
@@ -133,10 +141,14 @@ void main() {
       overrides: _useFakeWebView(created),
       body: (h) async {
         await h.startLink(tester);
+        await tester.tap(find.text('Emby'));
+        await settle(tester);
+        expect(created, hasLength(1));
+
         await tester.binding.handlePopRoute();
         await settle(tester);
 
-        // 回到连接页，还在线；自动进入这一轮已经用过，不会立刻再进
+        // 回到连接页，停在这里
         expect(find.byKey(const Key('fake-webview')), findsNothing);
         expect(find.text('Emby'), findsOneWidget);
         expect(find.text('LunaTV'), findsOneWidget);
@@ -150,7 +162,7 @@ void main() {
     );
   });
 
-  testWidgets('断线再恢复：恢复后再次自动进入', (tester) {
+  testWidgets('断线再恢复：恢复后仍在连接页，入口重新可点', (tester) {
     final created = <_FakeWebView>[];
     return withHarness(
       tester,
@@ -159,9 +171,7 @@ void main() {
       overrides: _useFakeWebView(created),
       body: (h) async {
         await h.startLink(tester);
-        expect(created, hasLength(1));
-        await tester.binding.handlePopRoute();
-        await settle(tester);
+        expect(created, isEmpty);
 
         // 断线
         h.probe.info = null;
@@ -170,13 +180,16 @@ void main() {
         expect(h.link.isOnline, isFalse);
         expect(find.text('重试'), findsOneWidget);
 
-        // 恢复：就绪的边沿再次触发自动进入
+        // 恢复：不跳页，入口恢复可点
         h.probe.info = homeServer;
         h.container.read(homeLinkProvider.notifier).refresh();
         await settle(tester);
 
-        expect(created, hasLength(2));
-        expect(find.byKey(const Key('fake-webview')), findsOneWidget);
+        expect(created, isEmpty);
+        expect(find.text('局域网'), findsOneWidget);
+        await tester.tap(find.text('Emby'));
+        await settle(tester);
+        expect(created, hasLength(1));
       },
     );
   });
@@ -210,16 +223,14 @@ void main() {
       overrides: _useFakeWebView(created),
       body: (h) async {
         await h.startLink(tester);
-        expect(created, hasLength(1)); // 自动进的是 Emby
+        expect(created, isEmpty);
 
-        await tester.binding.handlePopRoute();
-        await settle(tester);
         await tester.tap(find.text('LunaTV'));
         await settle(tester);
 
-        expect(created, hasLength(2));
+        expect(created, hasLength(1));
         // 局域网路径：Emby 是 http://192.168.2.29:8096，LunaTV 同主机换端口
-        expect(created[1].base, Uri.parse('http://192.168.2.29:3000'));
+        expect(created.single.base, Uri.parse('http://192.168.2.29:3000'));
       },
     );
   });

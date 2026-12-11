@@ -14,7 +14,6 @@ import 'package:embyplayer/core/emby/emby_models.dart';
 import 'package:embyplayer/core/settings/settings_service.dart';
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
-import 'package:embyplayer/ui/route_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -199,7 +198,7 @@ class HomeHarness {
 
   /// 建好假环境并显示 [home]。用完要调 [close]。
   ///
-  /// [app] 默认给一个挂了 [routeObserver] 的 MaterialApp；要测挂在
+  /// [app] 默认给一个 MaterialApp；要测挂在
   /// `MaterialApp.builder` 上的组件（比如重连弹窗）时换自己的装配。
   static Future<HomeHarness> create(
     WidgetTester tester,
@@ -231,7 +230,9 @@ class HomeHarness {
         ),
         dioProvider.overrideWithValue(Dio()..httpClientAdapter = adapter),
         // 端口探测默认「没人在听」：测试里不去真连 socket
-        localPortProbeProvider.overrideWithValue(portProbe ?? (_) async => false),
+        localPortProbeProvider.overrideWithValue(
+          portProbe ?? (_) async => false,
+        ),
         ...overrides,
       ],
     );
@@ -265,11 +266,8 @@ class HomeHarness {
     return HomeHarness._(container, node, probe, adapter, preferences);
   }
 
-  static Widget _defaultApp(Widget home) => MaterialApp(
-    theme: AppTheme.dark,
-    navigatorObservers: [routeObserver],
-    home: home,
-  );
+  static Widget _defaultApp(Widget home) =>
+      MaterialApp(theme: AppTheme.dark, home: home);
 
   /// 让链路开始选路（正式运行里由 app.dart 在启动时做）。
   Future<void> startLink(WidgetTester tester) async {

@@ -15,7 +15,7 @@ void main() {
       const SetupPage(),
       body: (h) async {
         // 欢迎页：品牌块在版面中间偏上
-        final brand = tester.getCenter(find.text('EmbyPlayer')).dy;
+        final brand = tester.getCenter(find.text('云幕')).dy;
         expect(brand, greaterThan(873 * 0.3));
         expect(brand, lessThan(873 * 0.6));
 

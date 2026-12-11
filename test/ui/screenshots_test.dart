@@ -14,7 +14,6 @@ import 'dart:ui' as ui;
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
 import 'package:embyplayer/ui/connection/connection_page.dart';
-import 'package:embyplayer/ui/route_observer.dart';
 import 'package:embyplayer/ui/settings/settings_page.dart';
 import 'package:embyplayer/ui/setup/setup_page.dart';
 import 'package:embyplayer/ui/tunnel/reconnect_dialog.dart';
@@ -114,7 +113,6 @@ Widget _app(ThemeData theme, Widget home) => RepaintBoundary(
   child: MaterialApp(
     debugShowCheckedModeBanner: false,
     navigatorKey: _nav,
-    navigatorObservers: [routeObserver],
     theme: theme,
     builder: (context, child) => TunnelReconnectHost(
       navigatorKey: _nav,
@@ -187,10 +185,12 @@ Future<void> _connectionScreens(WidgetTester tester, String dir) async {
       await settle(tester);
       await _snap(tester, dir, 'connection-offline');
 
-      // 就绪（局域网）：自动进观看模式 → 加载遮罩 → 打不开 → 退回连接页
+      // 就绪（局域网）：停在连接页；点入口进观看模式 → 加载遮罩 → 打不开 → 退回连接页
       h.probe.info = homeServer;
       h.container.read(homeLinkProvider.notifier).refresh(eager: true);
       await settle(tester);
+      await _snap(tester, dir, 'connection-online');
+      await tap(tester, find.text('Emby'));
       await _snap(tester, dir, 'viewing-loading');
       _lastWebView.callbacks.onLoaded();
       _lastWebView.callbacks.onFailed('net::ERR_CONNECTION_REFUSED');
@@ -198,7 +198,6 @@ Future<void> _connectionScreens(WidgetTester tester, String dir) async {
       await _snap(tester, dir, 'viewing-error');
       await tester.binding.handlePopRoute();
       await settle(tester);
-      await _snap(tester, dir, 'connection-online');
     },
   );
 }

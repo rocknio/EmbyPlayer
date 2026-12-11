@@ -1,7 +1,6 @@
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
 import 'package:embyplayer/ui/connection/connection_page.dart';
-import 'package:embyplayer/ui/route_observer.dart';
 import 'package:embyplayer/ui/settings/settings_page.dart';
 import 'package:embyplayer/ui/setup/setup_page.dart';
 import 'package:embyplayer/ui/tunnel/reconnect_dialog.dart';
@@ -89,10 +88,11 @@ void main() {
         await h.startLink(tester);
         expect(find.text('重试'), findsOneWidget);
 
-        // 连上：自动进观看模式，加载遮罩带着取消按钮
+        // 连上：停在连接页，点入口进观看模式，加载遮罩带着取消按钮
         h.probe.info = homeServer;
         h.container.read(homeLinkProvider.notifier).refresh(eager: true);
         await settle(tester);
+        await tap(tester, find.text('Emby'));
         expect(find.textContaining('正在打开'), findsOneWidget);
         expect(find.text('取消'), findsOneWidget);
 
@@ -116,7 +116,6 @@ void main() {
       app: (home) => _largeText(
         MaterialApp(
           navigatorKey: key,
-          navigatorObservers: [routeObserver],
           theme: AppTheme.dark,
           builder: (context, child) => TunnelReconnectHost(
             navigatorKey: key,

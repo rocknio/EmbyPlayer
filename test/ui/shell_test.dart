@@ -16,7 +16,7 @@ void main() {
         await h.startLink(tester);
 
         // 首页
-        expect(find.text('EmbyPlayer'), findsOneWidget);
+        expect(find.text('云幕'), findsOneWidget);
         expect(find.text('局域网'), findsOneWidget);
         expect(find.text('服务器上没有找到电影'), findsOneWidget);
         // 片单是向服务器要的（先取媒体库列表再取条目），走的都是局域网地址、带着令牌

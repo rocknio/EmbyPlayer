@@ -1,4 +1,4 @@
-# EmbyPlayer
+# 云幕（EmbyPlayer）
 
 自用 Android 应用：一键打通 OpenP2P 隧道，以全屏内嵌浏览器呈现家里 Emby 服务器的网页端。App 自身不实现媒体浏览与播放——那全部委托给 Emby 网页端。
 
