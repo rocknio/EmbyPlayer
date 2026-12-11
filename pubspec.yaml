@@ -1,7 +1,7 @@
 name: embyplayer
 description: "EmbyPlayer：内嵌 OpenP2P 隧道，直接看家里 Emby 上的影片。"
 publish_to: 'none'
-version: 0.5.0+3
+version: 0.5.1+4
 
 environment:
   sdk: ^3.13.5

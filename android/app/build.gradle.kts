@@ -1,7 +1,28 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// 发布签名：keystore 和口令放在仓库之外（仓库是公开的），写在 key.properties 里。
+// 先找工程内的 android/key.properties，没有再找 ~/.keystores/embyplayer/key.properties（目录可整体搬到别的机器）。
+val keystorePropertiesFile: File =
+    File(rootDir, "key.properties").takeIf { it.exists() }
+        ?: File(System.getProperty("user.home"), ".keystores/embyplayer/key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+// 出 release 包必须有发布签名：宁可构建失败，也不退回调试签名。
+// 调试密钥每台机器都不一样，发出去的包覆盖不了已装的版本（INSTALL_FAILED_UPDATE_INCOMPATIBLE）。
+if (gradle.startParameter.taskNames.any { it.contains("Release") } && !keystorePropertiesFile.exists()) {
+    throw GradleException(
+        "缺少发布签名配置 ${keystorePropertiesFile.path}：请把发布密钥目录放到本机（见 README「发布签名」），不要改回调试签名"
+    )
 }
 
 android {
@@ -30,10 +51,22 @@ android {
         }
     }
 
+    // storeFile 写相对 key.properties 的路径，目录搬走也不用改；写绝对路径同样认
+    signingConfigs {
+        create("release") {
+            storeFile = keystoreProperties.getProperty("storeFile")?.let { path ->
+                val file = File(path)
+                if (file.isAbsolute) file else File(keystorePropertiesFile.parentFile, path)
+            }
+            storePassword = keystoreProperties.getProperty("storePassword")
+            keyAlias = keystoreProperties.getProperty("keyAlias")
+            keyPassword = keystoreProperties.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO(M5): 换成长期保管的发布签名
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
