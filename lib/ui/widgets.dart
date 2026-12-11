@@ -262,56 +262,6 @@ class ChoiceTile extends StatelessWidget {
   }
 }
 
-/// 一行「说明 + 重试」的占位，用在请求失败的地方。
-class ErrorRetryView extends StatelessWidget {
-  const ErrorRetryView({
-    super.key,
-    required this.message,
-    this.onRetry,
-    this.compact = false,
-  });
-
-  final String message;
-
-  /// 为 null 时不显示重试按钮。
-  final VoidCallback? onRetry;
-
-  /// 列表里嵌着用的时候少占些高度。
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final palette = context.palette;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: compact ? 16 : 48,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.cloud_off, size: compact ? 28 : 40, color: palette.muted),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(color: palette.muted),
-          ),
-          if (onRetry case final VoidCallback onRetry?) ...[
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('重试'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// 一行「标签：值」，值太长时换行。
 class LabeledValue extends StatelessWidget {
   const LabeledValue({super.key, required this.label, required this.value});

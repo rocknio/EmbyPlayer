@@ -102,5 +102,3 @@ docs/adr/                  方案取舍记录
 tool/make_app_icon.py      生成 App 图标
 CONTEXT.md                 术语表，界面文案和代码命名都以它为准
 ```
-
-仓库里还留着早期原生播放器方案（media_kit，以及 `lib/core/emby`、`lib/player` 等）的代码，等真机验收通过后清理，见 [ADR 0001](docs/adr/0001-webview-presentation-delegate-to-emby-web.md)。

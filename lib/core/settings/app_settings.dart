@@ -222,40 +222,6 @@ class SetupDraft {
   final int shareBandwidthMbps;
 }
 
-/// 已登录的 Emby 账号。访问令牌等同于长期密码，不要打进日志。
-@immutable
-class EmbyAccount {
-  const EmbyAccount({
-    required this.userId,
-    required this.userName,
-    required this.accessToken,
-    required this.serverId,
-    this.serverName = '',
-  });
-
-  final String userId;
-  final String userName;
-  final String accessToken;
-
-  /// 登录的那台服务器的 Id。局域网里自动发现的 Emby 要和它一致才认，防止连到别处。
-  final String serverId;
-  final String serverName;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is EmbyAccount &&
-          other.userId == userId &&
-          other.userName == userName &&
-          other.accessToken == accessToken &&
-          other.serverId == serverId &&
-          other.serverName == serverName;
-
-  @override
-  int get hashCode =>
-      Object.hash(userId, userName, accessToken, serverId, serverName);
-}
-
 /// 界面用深色还是浅色。
 enum AppThemeMode {
   /// 跟着系统的深色模式走。
@@ -285,44 +251,32 @@ enum AppThemeMode {
 class AppSettings {
   const AppSettings({
     this.network = const HomeNetworkSettings(),
-    this.account,
-    this.deviceId = '',
     this.rememberedLanBase,
     this.setupDone = false,
     this.themeMode = AppThemeMode.system,
   });
 
   final HomeNetworkSettings network;
-  final EmbyAccount? account;
-
-  /// 服务器用它区分设备，同一台设备保持不变；首次启动时生成。
-  final String deviceId;
 
   /// 上次在家连通的 Emby 局域网地址。下次打开先试它，不必每次都广播找。
   final Uri? rememberedLanBase;
 
-  /// 完成过首次配置向导。登录 Emby 在网页里做，App 不再要求登录；
-  /// 早期版本登录过的（有账号）也算完成，升级后不再弹向导。
+  /// 完成过初始配置向导。登录 Emby 在网页里做，App 不要求登录。
   final bool setupDone;
 
   /// 深色还是浅色；默认跟着系统走。
   final AppThemeMode themeMode;
 
-  bool get isSetUp => setupDone || account != null;
+  bool get isSetUp => setupDone;
 
   AppSettings copyWith({
     HomeNetworkSettings? network,
-    EmbyAccount? account,
-    bool clearAccount = false,
-    String? deviceId,
     Uri? rememberedLanBase,
     bool clearRememberedLanBase = false,
     bool setupDone = false,
     AppThemeMode? themeMode,
   }) => AppSettings(
     network: network ?? this.network,
-    account: clearAccount ? null : (account ?? this.account),
-    deviceId: deviceId ?? this.deviceId,
     rememberedLanBase: clearRememberedLanBase
         ? null
         : (rememberedLanBase ?? this.rememberedLanBase),
@@ -335,8 +289,6 @@ class AppSettings {
       identical(this, other) ||
       other is AppSettings &&
           other.network == network &&
-          other.account == account &&
-          other.deviceId == deviceId &&
           other.rememberedLanBase == rememberedLanBase &&
           other.setupDone == setupDone &&
           other.themeMode == themeMode;
@@ -344,8 +296,6 @@ class AppSettings {
   @override
   int get hashCode => Object.hash(
     network,
-    account,
-    deviceId,
     rememberedLanBase,
     setupDone,
     themeMode,

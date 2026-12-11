@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
-import '../emby/emby_models.dart';
+import 'emby_server_probe.dart';
 import 'lan_discovery.dart';
 
 /// 到家里服务器的两条路。
@@ -26,7 +26,6 @@ class HomeLinkConfig {
     required this.tunnelBase,
     this.manualLanBase,
     this.rememberedLanBase,
-    this.serverId,
     this.tunnelAvailable = true,
   });
 
@@ -39,9 +38,6 @@ class HomeLinkConfig {
   /// 上次在家连通的局域网地址。
   final Uri? rememberedLanBase;
 
-  /// 已登录的那台服务器的 Id；局域网里发现的 Emby 要和它一致才认。
-  final String? serverId;
-
   /// 没配置 OpenP2P token 时为 false：不去探隧道，直接说清楚原因。
   final bool tunnelAvailable;
 
@@ -51,7 +47,6 @@ class HomeLinkConfig {
     tunnelBase: tunnelBase,
     manualLanBase: manualLanBase,
     rememberedLanBase: rememberedLanBase ?? this.rememberedLanBase,
-    serverId: serverId,
     tunnelAvailable: tunnelAvailable,
   );
 
@@ -62,7 +57,6 @@ class HomeLinkConfig {
           other.tunnelBase == tunnelBase &&
           other.manualLanBase == manualLanBase &&
           other.rememberedLanBase == rememberedLanBase &&
-          other.serverId == serverId &&
           other.tunnelAvailable == tunnelAvailable;
 
   @override
@@ -70,7 +64,6 @@ class HomeLinkConfig {
     tunnelBase,
     manualLanBase,
     rememberedLanBase,
-    serverId,
     tunnelAvailable,
   );
 }
@@ -371,7 +364,7 @@ class HomeLink {
     if (lanCandidate != null) {
       final lan = await _timed(lanCandidate, lanBudget);
       if (generation != _generation) return _state;
-      if (_accepts(lan.info)) {
+      if (lan.info != null) {
         return _goOnline(HomePath.lan, lanCandidate, lan);
       }
     }
@@ -384,7 +377,7 @@ class HomeLink {
       if (found != null) {
         final lan = await _timed(found.base, lanBudget);
         if (generation != _generation) return _state;
-        if (_accepts(lan.info)) {
+        if (lan.info != null) {
           return _goOnline(HomePath.lan, found.base, lan);
         }
       }
@@ -403,13 +396,6 @@ class HomeLink {
     return hadCandidate
         ? elapsed >= rediscoverEvery
         : elapsed >= discoveryCooldown;
-  }
-
-  /// 局域网里可能有别的 Emby（别人家、酒店），登录过的话只认那一台。
-  bool _accepts(EmbyPublicServerInfo? info) {
-    if (info == null) return false;
-    final expected = _config.serverId;
-    return expected == null || expected.isEmpty || expected == info.id;
   }
 
   LinkState _goOnline(HomePath path, Uri base, _ProbeResult result) {
@@ -523,7 +509,7 @@ class HomeLink {
       final lan = await _timed(candidate, lanBudget);
       // 期间重新选过路，这次的结果就不作数了
       if (generation != _generation || _state.base != base) return;
-      if (_accepts(lan.info)) _goOnline(HomePath.lan, candidate, lan);
+      if (lan.info != null) _goOnline(HomePath.lan, candidate, lan);
     } finally {
       _probing = false;
     }

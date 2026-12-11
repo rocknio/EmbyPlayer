@@ -1,8 +1,39 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show immutable;
 
-import '../emby/emby_models.dart';
+String? _text(Object? value) => value is String ? value : null;
+
+/// `GET /System/Info/Public`：不需要登录的服务器信息，用来探测某个地址后面是不是 Emby。
+@immutable
+class EmbyPublicServerInfo {
+  const EmbyPublicServerInfo({
+    required this.serverName,
+    required this.version,
+    required this.id,
+    this.operatingSystem,
+  });
+
+  factory EmbyPublicServerInfo.fromJson(Map<String, Object?> json) =>
+      EmbyPublicServerInfo(
+        serverName: _text(json['ServerName']) ?? '',
+        version: _text(json['Version']) ?? '',
+        id: _text(json['Id']) ?? '',
+        operatingSystem: _text(json['OperatingSystem']),
+      );
+
+  final String serverName;
+  final String version;
+  final String id;
+  final String? operatingSystem;
+
+  bool get looksLikeEmby =>
+      id.isNotEmpty || serverName.isNotEmpty || version.isNotEmpty;
+
+  @override
+  String toString() => 'EmbyPublicServerInfo($serverName $version)';
+}
 
 /// 探测某个地址后面是不是一台可用的 Emby。
 ///

@@ -1,4 +1,3 @@
-import 'package:embyplayer/ui/setup/emby_login_form.dart';
 import 'package:embyplayer/ui/setup/setup_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,14 +12,6 @@ Finder get _start => find.text('开始配置');
 Finder get _save => find.text('保存并连接');
 Finder get _advanced => find.text('高级设置');
 Finder get _tokenRequired => find.text('请填写 OpenP2P token');
-
-/// 登录表单（回退用，回退路径保留着）里的用户名、密码框。
-Finder _loginField(int index) => find
-    .descendant(
-      of: find.byType(EmbyLoginForm),
-      matching: find.byType(TextField),
-    )
-    .at(index);
 
 /// 从欢迎页走进填写页。
 Future<void> _toForm(WidgetTester tester) async {
@@ -293,57 +284,6 @@ void main() {
           tester.widget<TextField>(_field('家里服务器的节点名')).controller?.text,
           'NeoSong.Mini',
         );
-      },
-    );
-  });
-
-  // 登录表单不再出现在向导里（登录在 Emby 网页端做），但回退路径还保留着，
-  // 直接 pump 它本身验证行为没坏。
-
-  testWidgets('登录表单（回退用）：登录成功，登录态落盘', (tester) {
-    return withHarness(
-      tester,
-      const Scaffold(body: EmbyLoginForm()),
-      probeInfo: homeServer,
-      onRequest: (_) => authResponse,
-      body: (h) async {
-        await h.startLink(tester);
-
-        await type(tester, _loginField(0), 'alice');
-        await type(tester, _loginField(1), 'pw');
-        await tester.tap(find.text('登录'));
-        await settle(tester);
-
-        final account = h.store.load().account;
-        expect(account?.userName, 'alice');
-        expect(account?.accessToken, 'access-token');
-        expect(account?.serverName, 'Mac-mini');
-        final request = h.adapter.requests.single;
-        expect(request.uri.host, '192.168.2.29');
-        expect(request.uri.path, '/Users/AuthenticateByName');
-        // 登录成功后密码框清空
-        final password = tester.widget<TextField>(_loginField(1));
-        expect(password.controller?.text, '');
-      },
-    );
-  });
-
-  testWidgets('登录表单（回退用）：密码不对，提示一句，不保存登录态', (tester) {
-    return withHarness(
-      tester,
-      const Scaffold(body: EmbyLoginForm()),
-      probeInfo: homeServer,
-      body: (h) async {
-        h.adapter.status = 401;
-        await h.startLink(tester);
-
-        await type(tester, _loginField(0), 'alice');
-        await type(tester, _loginField(1), 'wrong');
-        await tester.tap(find.text('登录'));
-        await settle(tester);
-
-        expect(find.text('用户名或密码不对'), findsOneWidget);
-        expect(h.store.load().account, isNull);
       },
     );
   });

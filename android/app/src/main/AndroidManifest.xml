@@ -30,8 +30,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- HyperOS / mt6878 上 Impeller 遇到 media_kit 的视频纹理后 raster 线程停摆（整屏冻结），
-             回退 Skia；配合播放器后端的 vo=mediacodec_embed（云序真机结论） -->
+        <!-- 关闭 Impeller、回退 Skia。当初是因为 media_kit 的视频纹理在 HyperOS / mt6878 上会让
+             raster 线程停摆（整屏冻结）；media_kit 已移除，但开回 Impeller 后的表现还没在真机上看过，
+             先保持关闭，真机确认没问题再删这一条 -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
             android:value="false" />

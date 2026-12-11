@@ -2,15 +2,12 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:embyplayer/core/connection/emby_server_probe.dart';
 import 'package:embyplayer/core/connection/lan_discovery.dart';
 import 'package:embyplayer/core/connection/log_tailer.dart';
 import 'package:embyplayer/core/connection/home_link.dart';
-import 'package:embyplayer/core/emby/emby_models.dart';
 import 'package:embyplayer/core/settings/settings_service.dart';
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
@@ -33,26 +30,6 @@ const homeServer = EmbyPublicServerInfo(
   version: '4.10.0',
   id: 'home-server',
 );
-
-/// 已登录状态下的设置存储内容。
-const signedInPrefs = <String, Object>{
-  'emby.user_id': 'user-1',
-  'emby.user_name': 'alice',
-  'emby.token': 'access-token',
-  'emby.server_id': 'home-server',
-  'emby.server_name': 'Mac-mini',
-  'device.id': 'device-1',
-};
-
-const authResponse = <String, Object>{
-  'User': {
-    'Id': 'user-1',
-    'Name': 'alice',
-    'Policy': {'IsAdministrator': true},
-  },
-  'AccessToken': 'access-token',
-  'ServerId': 'home-server',
-};
 
 class FakeNode implements OpenP2PNode {
   int starts = 0;
@@ -122,34 +99,6 @@ class FakeDiscovery extends EmbyLanDiscovery {
   }) async => found;
 }
 
-/// 记录请求、按状态码应答的 HTTP 适配器。
-class FakeAdapter implements HttpClientAdapter {
-  FakeAdapter({this.status = 200, this.onRequest});
-
-  int status;
-  Object? Function(RequestOptions options)? onRequest;
-  final requests = <RequestOptions>[];
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    requests.add(options);
-    return ResponseBody.fromString(
-      jsonEncode(onRequest?.call(options) ?? const {}),
-      status,
-      headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      },
-    );
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
-
 /// 走够几帧、让时间过去一阵：滚动动画和输入框自己那点事（把光标滚进屏幕）都要时间走完。
 ///
 /// 不用 pumpAndSettle：输入框拿到焦点后光标一直闪，它等不到头。
@@ -180,18 +129,11 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
 }
 
 class HomeHarness {
-  HomeHarness._(
-    this.container,
-    this.node,
-    this.probe,
-    this.adapter,
-    this.preferences,
-  );
+  HomeHarness._(this.container, this.node, this.probe, this.preferences);
 
   final ProviderContainer container;
   final FakeNode node;
   final FakeProbe probe;
-  final FakeAdapter adapter;
   final SharedPreferences preferences;
 
   SettingsService get store => SettingsService(preferences);
@@ -209,7 +151,6 @@ class HomeHarness {
     Map<String, Object> prefs = const {},
     EmbyPublicServerInfo? probeInfo,
     FakeDiscovery? discovery,
-    Object? Function(RequestOptions options)? onRequest,
     PortProbe? portProbe,
     List<Override> overrides = const [],
     Widget Function(Widget home)? app,
@@ -218,7 +159,6 @@ class HomeHarness {
     final preferences = await SharedPreferences.getInstance();
     final node = FakeNode();
     final probe = FakeProbe(probeInfo);
-    final adapter = FakeAdapter(onRequest: onRequest);
     final container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
@@ -231,7 +171,6 @@ class HomeHarness {
         embyLanDiscoveryProvider.overrideWithValue(
           discovery ?? FakeDiscovery(),
         ),
-        dioProvider.overrideWithValue(Dio()..httpClientAdapter = adapter),
         // 端口探测默认「没人在听」：测试里不去真连 socket
         localPortProbeProvider.overrideWithValue(
           portProbe ?? (_) async => false,
@@ -267,7 +206,7 @@ class HomeHarness {
       ),
     );
     await settle(tester);
-    return HomeHarness._(container, node, probe, adapter, preferences);
+    return HomeHarness._(container, node, probe, preferences);
   }
 
   static Widget _defaultApp(Widget home) =>
@@ -294,7 +233,6 @@ Future<void> withHarness(
   Map<String, Object> prefs = const {},
   EmbyPublicServerInfo? probeInfo,
   FakeDiscovery? discovery,
-  Object? Function(RequestOptions options)? onRequest,
   PortProbe? portProbe,
   List<Override> overrides = const [],
   Widget Function(Widget home)? app,
@@ -306,7 +244,6 @@ Future<void> withHarness(
     prefs: prefs,
     probeInfo: probeInfo,
     discovery: discovery,
-    onRequest: onRequest,
     portProbe: portProbe,
     overrides: overrides,
     app: app,

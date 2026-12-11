@@ -14,6 +14,7 @@ App 只自研隧道层（OpenP2P 打通 + 隧道就绪判定）；媒体浏览�
 
 ## Consequences
 
-- `media_kit` 三包、`emby_client`/`device_profile`/`transcode_guard` 待真机验收通过后删除（验收前保留以便回退）。
-- `path_provider_android` 2.2.12 锁定与 Impeller 关闭均为 media_kit 黑屏而设，删码时一并重新评估。
+- 早期原生播放器方案已于 2026-12-11（v0.5.2 之后）删除：`media_kit` 三包、`emby_client`/`device_profile`/`transcode_guard`、播放引擎与播放请求、应用内登录表单、旧的媒体库主页，以及随之失去用途的 `EmbyAccount`、设备 Id 和「补发停止转码」。隧道层探测 Emby 用的 `EmbyPublicServerInfo` 留在 `core/connection/`；技术验证页只留局域网发现、节点、隧道三节。
+- `path_provider_android` 2.2.12 锁定随 `path_provider` 依赖一起移除（它只是给播放器落临时文件用的）。
+- Impeller 关闭保持不变：当初的原因（media_kit 视频纹理）已不存在，但开回 Impeller 后的表现还没在真机上看过，确认后再删清单里的那一条。
 - 明确不做：锁屏/后台音频、登录态自动注入、观看中隧道心跳。会话级隧道（划掉 App 即断）是接受的约束。

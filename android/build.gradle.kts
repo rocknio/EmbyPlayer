@@ -11,7 +11,7 @@ allprojects {
     }
 }
 
-// media_kit 系及部分设备能力插件的 Java 侧仍是 1.8，与 app 的 17 不一致时
+// 部分设备能力插件的 Java 侧仍是 1.8，与 app 的 17 不一致时
 // Gradle 9 的 JVM target 校验会直接失败，这里统一抬到 17。
 val unifiedJavaVersion = JavaVersion.VERSION_17
 subprojects {
@@ -21,7 +21,8 @@ subprojects {
                 sourceCompatibility = unifiedJavaVersion
                 targetCompatibility = unifiedJavaVersion
             }
-            // 部分插件默认 compileSdk 偏低，与要求 API 36 的插件冲突，统一抬到 36
+            // 部分插件默认 compileSdk 偏低，与要求 API 36 的插件冲突，统一抬到 36；
+            // 不抬的话 Gradle 会去下载 SDK Platform 35
             setCompileSdkVersion(36)
         }
     }

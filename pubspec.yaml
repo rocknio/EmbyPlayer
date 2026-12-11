@@ -1,7 +1,7 @@
 name: embyplayer
 description: "EmbyPlayer：内嵌 OpenP2P 隧道，直接看家里 Emby 上的影片。"
 publish_to: 'none'
-version: 0.5.2+5
+version: 0.5.3+6
 
 environment:
   sdk: ^3.13.5
@@ -11,14 +11,8 @@ dependencies:
     sdk: flutter
 
   dio: ^5.11.1
-  media_kit: ^1.2.6
-  # 必须保持 2.x：1.2.5 的 SurfaceTexture 原生实现在 Flutter 3.38+ 上画面永远不合成
-  media_kit_video: ^2.0.1
-  media_kit_libs_android_video: ^1.3.8
   openp2p_android:
     path: packages/openp2p_android
-  # 临时目录：把下载好的外挂字幕落盘再交给播放器
-  path_provider: ^2.1.5
   flutter_riverpod: ^3.5.0
   shared_preferences: ^2.5.6
   # 观看模式：全屏内嵌浏览器跑 Emby 网页端
@@ -34,8 +28,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-
-# path_provider_android 2.3.x 的纯 JNI 实现在部分设备（Android 16 / HyperOS）上 findClass 失败
-# 导致黑屏，降级到 MethodChannel 实现（沿用云序 OpenListPlayer 的真机结论）。
-dependency_overrides:
-  path_provider_android: 2.2.12

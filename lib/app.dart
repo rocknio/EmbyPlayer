@@ -58,11 +58,8 @@ class _EmbyPlayerAppState extends ConsumerState<EmbyPlayerApp>
       ref.read(validationModeProvider.notifier).set(true);
       return;
     }
-    await ref.read(appSettingsProvider.notifier).ensureDeviceId();
     if (!mounted) return;
     _resume();
-    // 上次退出时要是留了转码没停，连上之后补发一次停止
-    unawaited(ref.read(transcodeGuardProvider).reconcileWhenOnline());
   }
 
   /// 回到前台（包括刚启动）：节点拉起来，链路开始保持。

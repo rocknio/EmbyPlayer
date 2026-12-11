@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:math';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openp2p_android/openp2p_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,8 +10,6 @@ import 'core/connection/lan_discovery.dart';
 import 'core/connection/local_ports.dart';
 import 'core/connection/node_manager.dart';
 import 'core/connection/openp2p_log_parser.dart';
-import 'core/emby/emby_api.dart';
-import 'core/emby/transcode_guard.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/settings_service.dart';
 import 'core/system/app_info.dart';
@@ -39,12 +35,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     state = _service.load();
   }
 
-  /// 传 null 是退出登录（令牌一起清掉）。
-  Future<void> saveAccount(EmbyAccount? account) async {
-    await _service.saveAccount(account);
-    state = _service.load();
-  }
-
   Future<void> rememberLanBase(Uri base) async {
     if (state.rememberedLanBase == base) return;
     await _service.saveRememberedLanBase(base);
@@ -62,23 +52,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     await _service.saveThemeMode(mode);
     state = state.copyWith(themeMode: mode);
   }
-
-  /// 设备 Id 首次启动时生成，之后不再变：服务器用它区分设备，
-  /// 「补发停止转码」也靠它认领本设备留下的任务。
-  Future<void> ensureDeviceId() async {
-    if (state.deviceId.isNotEmpty) return;
-    final id = _newDeviceId();
-    await _service.saveDeviceId(id);
-    state = state.copyWith(deviceId: id);
-  }
-}
-
-String _newDeviceId() {
-  final random = Random.secure();
-  return List.generate(
-    16,
-    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-  ).join();
 }
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
@@ -231,24 +204,10 @@ final embyLanDiscoveryProvider = Provider<EmbyLanDiscovery>(
   (_) => EmbyLanDiscovery(),
 );
 
-/// 给接口请求用的 HTTP 客户端。连接超时给得比隧道里的一次握手（3 秒）长。
-final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 6),
-      sendTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 30),
-    ),
-  );
-  ref.onDispose(() => dio.close(force: true));
-  return dio;
-});
-
 HomeLinkConfig linkConfigFor(AppSettings settings) => HomeLinkConfig(
   tunnelBase: settings.network.tunnelBase,
   manualLanBase: settings.network.manualLanBase,
   rememberedLanBase: settings.rememberedLanBase,
-  serverId: settings.account?.serverId,
   tunnelAvailable: settings.network.hasToken,
 );
 
@@ -323,23 +282,6 @@ final homeLinkProvider = NotifierProvider<HomeLinkNotifier, LinkState>(
   HomeLinkNotifier.new,
 );
 
-final embyApiProvider = Provider<EmbyApi>(
-  (ref) => EmbyApi(
-    link: ref.watch(homeLinkProvider.notifier).link,
-    dio: ref.watch(dioProvider),
-    settings: () => ref.read(appSettingsProvider),
-    onUnauthorized: () =>
-        ref.read(appSettingsProvider.notifier).saveAccount(null),
-  ),
-);
-
-final embySessionProvider = Provider<EmbySession>(
-  (ref) => EmbySession(
-    store: ref.watch(settingsServiceProvider),
-    api: ref.watch(embyApiProvider),
-  ),
-);
-
 /// 此刻是不是「技术验证页」在管这个 App：验证页自己启停节点，
 /// 外壳的节点托管和生命周期逻辑这时都要让开（否则一回前台就会把验证用的节点重启掉）。
 class ValidationModeNotifier extends Notifier<bool> {
@@ -351,11 +293,4 @@ class ValidationModeNotifier extends Notifier<bool> {
 
 final validationModeProvider = NotifierProvider<ValidationModeNotifier, bool>(
   ValidationModeNotifier.new,
-);
-
-final transcodeGuardProvider = Provider<TranscodeGuard>(
-  (ref) => TranscodeGuard(
-    store: ref.watch(settingsServiceProvider),
-    api: ref.watch(embyApiProvider),
-  ),
 );

@@ -11,7 +11,7 @@ void main() {
     service = SettingsService(await SharedPreferences.getInstance());
   });
 
-  test('初始为默认值，没有登录态', () {
+  test('初始为默认值', () {
     final settings = service.load();
 
     expect(settings.network.homeNode, HomeNetworkSettings.defaultHomeNode);
@@ -22,14 +22,11 @@ void main() {
     expect(settings.network.nodeName, '');
     expect(settings.network.manualLanBase, isNull);
     expect(settings.network.tunnelBase.toString(), 'http://127.0.0.1:18096');
-    expect(settings.account, isNull);
-    expect(settings.deviceId, '');
     expect(settings.rememberedLanBase, isNull);
     expect(settings.isSetUp, isFalse);
-    expect(service.transcodePending, isFalse);
   });
 
-  test('网络设置、登录态、设备 Id、局域网地址、转码标记都能存能读', () async {
+  test('网络设置、局域网地址都能存能读', () async {
     final network = HomeNetworkSettings(
       homeNode: 'Home.Mini',
       openP2pToken: '1234567890123456789',
@@ -39,47 +36,36 @@ void main() {
       shareBandwidthMbps: 20,
       manualLanBase: Uri.parse('http://192.168.2.29:8096'),
     );
-    const account = EmbyAccount(
-      userId: 'user-1',
-      userName: 'alice',
-      accessToken: 'access-token',
-      serverId: 'server-1',
-      serverName: 'Mac-mini',
-    );
     final uri = Uri.parse('http://192.168.2.31:8096');
 
     await service.saveNetwork(network);
-    await service.saveAccount(account);
-    await service.saveDeviceId('device-1');
     await service.saveRememberedLanBase(uri);
-    await service.setTranscodePending(true);
 
     // 重新读一遍，确认是真的落了盘
-    final reloaded = SettingsService(await SharedPreferences.getInstance())
-        .load();
+    final reloaded = SettingsService(
+      await SharedPreferences.getInstance(),
+    ).load();
     expect(reloaded.network, network);
-    expect(reloaded.account, account);
-    expect(reloaded.deviceId, 'device-1');
     expect(reloaded.rememberedLanBase, uri);
-    expect(reloaded.isSetUp, isTrue);
     expect(reloaded.network.tunnelBase.toString(), 'http://127.0.0.1:18097');
     expect(reloaded.network.tokenPreview, '已设置（尾号 6789）');
-    expect(service.transcodePending, isTrue);
 
-    await service.saveAccount(null);
     await service.saveRememberedLanBase(null);
-    await service.setTranscodePending(false);
     await service.saveNetwork(network.copyWith(clearManualLanBase: true));
     final cleared = service.load();
-    expect(cleared.account, isNull);
     expect(cleared.rememberedLanBase, isNull);
     expect(cleared.network.manualLanBase, isNull);
-    expect(service.transcodePending, isFalse);
   });
 
-  test('登录态缺了关键字段就当作没登录', () async {
-    SharedPreferences.setMockInitialValues({'emby.token': 'orphan-token'});
-    expect(service.load().account, isNull);
+  test('向导走完才算配置完成；只置位，不回头', () async {
+    expect(service.load().isSetUp, isFalse);
+
+    await service.markSetupDone();
+
+    final reloaded = SettingsService(
+      await SharedPreferences.getInstance(),
+    ).load();
+    expect(reloaded.isSetUp, isTrue);
   });
 
   test('网络设置转成节点配置：去掉 token 里的空白，不合法时给 null', () {
@@ -87,8 +73,7 @@ void main() {
       nodeName: 'Model-ABCD',
       homeNode: ' Home.Mini ',
     );
-    final network = base
-        .copyWith(openP2pToken: ' 1234567890123456789\n');
+    final network = base.copyWith(openP2pToken: ' 1234567890123456789\n');
     final config = network.toNodeConfig();
     expect(config?.token, '1234567890123456789');
     expect(config?.nodeName, 'Model-ABCD');

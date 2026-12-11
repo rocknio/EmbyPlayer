@@ -1,13 +1,10 @@
 import 'dart:async';
 
-import 'package:embyplayer/core/emby/device_profile.dart';
-import 'package:embyplayer/core/emby/emby_models.dart';
 import 'package:embyplayer/ui/dev/lab_launch.dart';
-import 'package:embyplayer/ui/dev/player_test_page.dart';
 import 'package:embyplayer/ui/dev/validation_lab.dart';
 import 'package:flutter/material.dart';
 
-/// M0 技术验证页：分步验证「局域网发现 → 内嵌节点 → 隧道 → Emby → 播放」。
+/// 技术验证页：分步验证「局域网发现 → 内嵌节点 → 隧道」。
 class ValidationPage extends StatefulWidget {
   const ValidationPage({super.key});
 
@@ -23,27 +20,12 @@ class _ValidationPageState extends State<ValidationPage> {
 
   /// 上一次执行过的场景；同一个场景不重复执行。
   String? _lastScenario;
-  EmbyItem? _selected;
-
-  static const List<EmbyQualityPreset> _presets = [
-    EmbyQualityPreset.original,
-    ...EmbyQualityPreset.remotePresets,
-  ];
 
   /// 构建时用 `--dart-define` 注入的默认自动流程；运行时可以用 adb 启动参数覆盖
   /// （见 [LabLaunch]），不必为了换场景重新构建。
   ///
-  /// - `LAB_AUTO`：逗号分隔的步骤，例如 `node,tunnel,login` 或 `lan,lanlogin`
-  /// - `LAB_AUTO_PLAY_INDEX` / `LAB_AUTO_PLAY_QUALITY`：登录后自动播放片单里的第几部、用什么画质
+  /// `LAB_AUTO`：逗号分隔的步骤，例如 `node,tunnel` 或 `lan`
   static const String _autoRun = String.fromEnvironment('LAB_AUTO');
-  static const int _autoPlayIndex = int.fromEnvironment(
-    'LAB_AUTO_PLAY_INDEX',
-    defaultValue: -1,
-  );
-  static const String _autoPlayQuality = String.fromEnvironment(
-    'LAB_AUTO_PLAY_QUALITY',
-    defaultValue: 'original',
-  );
 
   String _argString(String key) => switch (_launchArgs[key]) {
     final String value when value.isNotEmpty => value,
@@ -59,16 +41,6 @@ class _ValidationPageState extends State<ValidationPage> {
         .toList();
   }
 
-  int get _playIndex => switch (_launchArgs['lab_play_index']) {
-    final int index when index >= 0 => index,
-    _ => _autoPlayIndex,
-  };
-
-  String get _playQuality {
-    final fromArgs = _argString('lab_play_quality');
-    return fromArgs.isEmpty ? _autoPlayQuality : fromArgs;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -82,23 +54,14 @@ class _ValidationPageState extends State<ValidationPage> {
   void _onLaunchArgs(Map<String, Object?> args) {
     _launchArgs = args;
     final steps = _steps;
-    final index = _playIndex;
-    if (steps.isEmpty && index < 0) return;
-    final scenario = '$steps|$index|$_playQuality';
+    if (steps.isEmpty) return;
+    final scenario = steps.join(',');
     if (scenario == _lastScenario) return;
     _lastScenario = scenario;
     unawaited(_autorun());
   }
 
   Future<void> _autorun() async {
-    // 上一个场景的播放页如果还开着先关掉：关闭时会通知服务器结束转码，
-    // 等它完全退出（步骤不再处于执行中）再开始新的场景。
-    if (mounted) {
-      Navigator.of(
-        context,
-        rootNavigator: true,
-      ).popUntil((route) => route.isFirst);
-    }
     var waited = 0;
     while (_lab.busy && waited < 100) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -115,29 +78,11 @@ class _ValidationPageState extends State<ValidationPage> {
         case 'node':
           await _lab.startNode();
         case 'tunnel':
-          _lab.setUseTunnel(true);
           await _lab.waitTunnel();
-        case 'login':
-          await _lab.login();
-        case 'lanlogin':
-          _lab.setUseTunnel(false);
-          await _lab.login();
         default:
           debugPrint('[lab] 未知步骤：$step');
       }
     }
-    final index = _playIndex;
-    if (index < 0) return;
-    if (index >= _lab.movies.length) {
-      debugPrint('[lab] 片单只有 ${_lab.movies.length} 部，无法自动播放第 $index 部');
-      return;
-    }
-    setState(() => _selected = _lab.movies[index]);
-    final quality = _presets.firstWhere(
-      (p) => p.id == _playQuality,
-      orElse: () => EmbyQualityPreset.original,
-    );
-    await _play(quality);
   }
 
   @override
@@ -146,20 +91,6 @@ class _ValidationPageState extends State<ValidationPage> {
     _launch.dispose();
     _lab.dispose();
     super.dispose();
-  }
-
-  Future<void> _play(EmbyQualityPreset quality) async {
-    final item = _selected;
-    if (item == null) return;
-    await _lab.run(() async {
-      final request = await _lab.preparePlayback(item, quality);
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PlayerTestPage(request: request),
-        ),
-      );
-    });
   }
 
   @override
@@ -247,59 +178,6 @@ class _ValidationPageState extends State<ValidationPage> {
                       lab.tunnelInfo == null
                           ? '隧道不可用'
                           : '可用：${lab.tunnelInfo!.serverName} v${lab.tunnelInfo!.version}',
-                    ),
-                  ],
-                ),
-              ),
-              _section(
-                context,
-                title: '4. Emby 登录与片单',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Emby 走隧道（关＝走局域网）'),
-                      value: lab.useTunnel,
-                      onChanged: lab.setUseTunnel,
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _button('登录并取片单', enabled ? lab.login : null),
-                    ),
-                    const SizedBox(height: 8),
-                    if (lab.movies.isEmpty)
-                      const Text('（未登录或片单为空）')
-                    else
-                      DropdownButton<EmbyItem>(
-                        isExpanded: true,
-                        value: _selected,
-                        items: [
-                          for (final movie in lab.movies)
-                            DropdownMenuItem(
-                              value: movie,
-                              child: Text(
-                                '${movie.name}  ·  ${movie.mediaSources.isEmpty ? '' : movie.mediaSources.first.videoSummary}',
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ),
-                        ],
-                        onChanged: (item) => setState(() => _selected = item),
-                      ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final preset in _presets)
-                          _button(
-                            '播放 ${preset.label}',
-                            _selected == null || !enabled
-                                ? null
-                                : () => _play(preset),
-                          ),
-                      ],
                     ),
                   ],
                 ),

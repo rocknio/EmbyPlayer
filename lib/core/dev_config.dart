@@ -1,13 +1,11 @@
 import 'package:openp2p_android/openp2p_android.dart';
 
-/// 技术验证阶段用的开发参数，通过 `--dart-define` 注入，不落进仓库。
+/// 开发用的参数，通过 `--dart-define` 注入，不落进仓库。
 ///
-/// 正式构建里这些值全部为空；M1 接入设置存储后，节点名、目标节点等会改为用户设置。
+/// 正式构建里这些值全部为空。调试构建带上 `OPENP2P_TOKEN` 时，向导会预填 token、
+/// 设置页会多出「技术验证」入口；其余几项只给技术验证页用。
 class DevConfig {
   const DevConfig._();
-
-  static const String embyUser = String.fromEnvironment('EMBY_USER');
-  static const String embyPassword = String.fromEnvironment('EMBY_PASS');
 
   /// OpenP2P 账号级 node token（十进制数字串）。
   static const String openP2pToken = String.fromEnvironment('OPENP2P_TOKEN');
@@ -33,8 +31,6 @@ class DevConfig {
     defaultValue: OpenP2PNodeConfig.defaultShareBandwidthMbps,
   );
 
-  static bool get hasEmbyCredentials =>
-      embyUser.isNotEmpty && embyPassword.isNotEmpty;
   static bool get hasOpenP2pToken => OpenP2PNodeConfig.isValidToken(
     OpenP2PNodeConfig.normalizeToken(openP2pToken),
   );

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:openp2p_android/openp2p_android.dart';
 
@@ -9,37 +8,23 @@ import '../../core/connection/lan_discovery.dart';
 import '../../core/connection/log_tailer.dart';
 import '../../core/connection/openp2p_log_parser.dart';
 import '../../core/dev_config.dart';
-import '../../core/emby/device_profile.dart';
-import '../../core/emby/emby_client.dart';
-import '../../core/emby/emby_models.dart';
 import '../../core/redact.dart';
-import '../../playback/playback_request.dart';
 
-/// 验证页背后的状态与操作（M0 技术验证专用，之后会被正式的连接层取代）。
+/// 验证页背后的状态与操作：分步验证局域网发现、内嵌节点、隧道。
+///
+/// 节点由它自己启停，不走外壳的节点托管（进入验证页时外壳会把自己的节点停掉）。
 class ValidationLab extends ChangeNotifier {
   ValidationLab({
     OpenP2PNode? node,
     EmbyLanDiscovery? lanDiscovery,
     EmbyServerProbe? probe,
-    Dio? dio,
-    this.deviceId = 'embyplayer-validation-0001',
   }) : _node = node ?? MethodChannelOpenP2PNode(),
        _lan = lanDiscovery ?? EmbyLanDiscovery(),
-       _probe = probe ?? EmbyServerProbe(),
-       _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               connectTimeout: const Duration(seconds: 10),
-               receiveTimeout: const Duration(seconds: 30),
-             ),
-           );
+       _probe = probe ?? EmbyServerProbe();
 
   final OpenP2PNode _node;
   final EmbyLanDiscovery _lan;
   final EmbyServerProbe _probe;
-  final Dio _dio;
-  final String deviceId;
 
   bool busy = false;
   String? error;
@@ -63,23 +48,10 @@ class ValidationLab extends ChangeNotifier {
   // 隧道
   EmbyPublicServerInfo? tunnelInfo;
 
-  // Emby
-  bool useTunnel = false;
   bool _disposed = false;
-  EmbyAuthenticationResult? auth;
-  EmbyClient? client;
-  List<EmbyItem> movies = const [];
 
   Uri get tunnelBase =>
       Uri(scheme: 'http', host: '127.0.0.1', port: DevConfig.localPort);
-
-  /// 当前选定的 Emby 访问地址。
-  Uri? get embyBase => useTunnel ? tunnelBase : lanServer?.base;
-
-  void setUseTunnel(bool value) {
-    useTunnel = value;
-    notifyListeners();
-  }
 
   void clearLog() {
     log.clear();
@@ -104,13 +76,13 @@ class ValidationLab extends ChangeNotifier {
   }
 
   void _note(String message) {
-    // 异常信息里常常直接带着播放地址，出口统一脱敏
+    // 节点日志和报错里都可能带着 token，出口统一脱敏
     final safe = redactApiKeys(message);
     final stamp = DateTime.now().toIso8601String().substring(11, 19);
     notes.add('$stamp $safe');
     if (notes.length > 200) notes.removeRange(0, notes.length - 200);
     debugPrint('[lab] $safe');
-    // 字幕下载可能在验证页已经关掉之后才结束
+    // 日志跟踪器的回调可能在验证页已经关掉之后才到
     if (!_disposed) notifyListeners();
   }
 
@@ -228,87 +200,11 @@ class ValidationLab extends ChangeNotifier {
     );
   });
 
-  Future<void> login() => run(() async {
-    if (!DevConfig.hasEmbyCredentials) {
-      throw StateError('缺少 EMBY_USER / EMBY_PASS');
-    }
-    final base = embyBase;
-    if (base == null) throw StateError(useTunnel ? '隧道还没就绪' : '还没发现局域网里的 Emby');
-    final unauthenticated = EmbyClient(
-      baseUrl: base,
-      dio: _dio,
-      deviceId: deviceId,
-    );
-    final stopwatch = Stopwatch()..start();
-    final result = await unauthenticated.authenticateByName(
-      DevConfig.embyUser,
-      DevConfig.embyPassword,
-    );
-    auth = result;
-    client = unauthenticated.withAccessToken(result.accessToken);
-    _note(
-      'Emby 登录成功（${useTunnel ? '隧道' : '局域网'}，${stopwatch.elapsedMilliseconds}ms）：${result.user.name}',
-    );
-    await loadMovies();
-  });
-
-  Future<void> loadMovies() async {
-    final current = client;
-    final userId = auth?.user.id;
-    if (current == null || userId == null) throw StateError('还没登录');
-    final views = await current.getViews(userId);
-    final result = <EmbyItem>[];
-    for (final view in views.where((v) => v.isMovies)) {
-      result.addAll(
-        (await current.getItems(
-          userId: userId,
-          parentId: view.id,
-          recursive: true,
-          includeItemTypes: const [EmbyItemType.movie],
-          fields: const ['MediaSources'],
-          enableImages: false,
-        )).items,
-      );
-    }
-    // 按名称排序，保证「第几部」在多次运行之间稳定，方便自动化按序号选片
-    movies = List.unmodifiable(
-      [...result]..sort((a, b) => a.name.compareTo(b.name)),
-    );
-    _note('取到 ${movies.length} 部电影');
-    for (var i = 0; i < movies.length; i++) {
-      final source = movies[i].mediaSources.isEmpty
-          ? null
-          : movies[i].mediaSources.first;
-      debugPrint(
-        '[lab] 片单[$i] ${movies[i].name} · ${source?.videoSummary ?? ''} '
-        '音${source?.audioStreams.length ?? 0} 字${source?.subtitleStreams.length ?? 0}',
-      );
-    }
-  }
-
-  Future<PlaybackRequest> preparePlayback(
-    EmbyItem item,
-    EmbyQualityPreset quality,
-  ) async {
-    final current = client;
-    final userId = auth?.user.id;
-    if (current == null || userId == null) throw StateError('还没登录');
-    return requestPlayback(
-      client: current,
-      userId: userId,
-      item: item,
-      quality: quality,
-      dio: _dio,
-      onNote: _note,
-    );
-  }
-
   @override
   void dispose() {
     _disposed = true;
     _logSub?.cancel();
     _tailer?.dispose();
-    _dio.close();
     super.dispose();
   }
 }

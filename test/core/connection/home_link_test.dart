@@ -1,22 +1,15 @@
+import 'package:embyplayer/core/connection/emby_server_probe.dart';
 import 'package:embyplayer/core/connection/home_link.dart';
 import 'package:embyplayer/core/connection/lan_discovery.dart';
-import 'package:embyplayer/core/emby/emby_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _lan = Uri.parse('http://192.168.2.29:8096');
-final _lan2 = Uri.parse('http://192.168.2.31:8096');
-final _foreignBase = Uri.parse('http://10.0.0.5:8096');
 final _tunnel = Uri.parse('http://127.0.0.1:18096');
 
 const _home = EmbyPublicServerInfo(
   serverName: 'Mac-mini',
   version: '4.10.0',
   id: 'home-server',
-);
-const _foreign = EmbyPublicServerInfo(
-  serverName: 'Other',
-  version: '4.10.0',
-  id: 'other-server',
 );
 
 /// 可控的选路环境：哪些地址通、时间、节点日志事件都由测试决定。
@@ -232,38 +225,6 @@ void main() {
     env.advance(HomeLink.keepaliveEvery);
     await pumpEventQueue();
     expect(env.state.path, HomePath.tunnel);
-  });
-
-  test('登录过的话，局域网里只认那一台服务器', () async {
-    env.discovered = EmbyServerAddress(
-      base: _foreignBase,
-      serverId: 'other-server',
-      name: 'Other',
-    );
-    env.reach
-      ..[_foreignBase] = _foreign
-      ..[_tunnel] = _home;
-    env.link.updateConfig(
-      HomeLinkConfig(tunnelBase: _tunnel, serverId: 'home-server'),
-    );
-    await env.start();
-
-    expect(env.state.path, HomePath.tunnel);
-    expect(env.found, isEmpty);
-
-    env.discovered = EmbyServerAddress(
-      base: _lan2,
-      serverId: 'home-server',
-      name: 'Mac-mini',
-    );
-    env.reach[_lan2] = _home;
-    // 没有地址可试时两次广播至少隔 10 秒
-    env.advance(HomeLink.discoveryCooldown);
-    env.link.refreshNow();
-    await pumpEventQueue();
-    expect(env.state.path, HomePath.lan);
-    expect(env.state.base, _lan2);
-    expect(env.found, [_lan2]);
   });
 
   test('没配置 OpenP2P：不探隧道', () async {

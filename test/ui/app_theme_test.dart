@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:embyplayer/app.dart';
-import 'package:embyplayer/core/emby/transcode_guard.dart';
 import 'package:embyplayer/core/settings/app_settings.dart';
 import 'package:embyplayer/providers.dart';
 import 'package:embyplayer/ui/app_theme.dart';
@@ -9,7 +8,6 @@ import 'package:embyplayer/ui/connection/connection_page.dart';
 import 'package:embyplayer/ui/setup/setup_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/home_harness.dart';
@@ -35,26 +33,6 @@ Color _over(Color fg, double alpha, Color bg) {
 
 /// 已完成配置、没配 OpenP2P（只在家里局域网用）：连接页不被重连弹窗盖着。
 const _lanOnly = <String, Object>{'setup.done': true};
-
-/// 启动时「补发停止转码」要等链路在线。测试里链路一直不在线，等不到，
-/// 收尾时反而抛错，所以换成什么都不做的。
-class _NoReconcileGuard extends TranscodeGuard {
-  _NoReconcileGuard({required super.store, required super.api});
-
-  @override
-  Future<bool> reconcileWhenOnline({
-    Duration timeout = const Duration(seconds: 90),
-  }) async => false;
-}
-
-final _noReconcile = <Override>[
-  transcodeGuardProvider.overrideWith(
-    (ref) => _NoReconcileGuard(
-      store: ref.watch(settingsServiceProvider),
-      api: ref.watch(embyApiProvider),
-    ),
-  ),
-];
 
 SystemUiOverlayStyle _overlayStyle(WidgetTester tester) => tester
     .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
@@ -111,7 +89,6 @@ void main() {
       const EmbyPlayerApp(),
       prefs: _lanOnly,
       app: (home) => home,
-      overrides: _noReconcile,
       body: (h) async {
         // 没选过：跟着系统（测试环境是浅色）
         final page = find.byType(ConnectionPage);
@@ -149,7 +126,6 @@ void main() {
       const EmbyPlayerApp(),
       prefs: {'setup.done': true, 'appearance.theme': 'light'},
       app: (home) => home,
-      overrides: _noReconcile,
       body: (h) async {
         expect(
           _brightnessOf(tester, find.byType(ConnectionPage)),
@@ -168,7 +144,6 @@ void main() {
       const EmbyPlayerApp(),
       // 没配置过：首页是配置向导
       app: (home) => home,
-      overrides: _noReconcile,
       body: (h) async {
         expect(find.byType(SetupPage), findsOneWidget);
         expect(_overlayStyle(tester).statusBarIconBrightness, Brightness.light);
@@ -188,7 +163,6 @@ void main() {
       const EmbyPlayerApp(),
       prefs: {'appearance.theme': 'light'},
       app: (home) => home,
-      overrides: _noReconcile,
       body: (h) async {
         expect(_overlayStyle(tester).statusBarIconBrightness, Brightness.dark);
       },
