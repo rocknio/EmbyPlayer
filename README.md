@@ -37,7 +37,7 @@
 
 ## 安装
 
-到 [Releases](https://github.com/rocknio/EmbyPlayer/releases) 下载 `app-release.apk`。Android 8.0（API 26）及以上，arm64-v8a / armeabi-v7a。
+到 [Releases](https://github.com/rocknio/EmbyPlayer/releases) 下载安装包：新的版本叫 `EmbyPlayer_release.apk`，v0.5.1 及更早的版本叫 `app-release.apk`。Android 8.0（API 26）及以上，arm64-v8a / armeabi-v7a。
 
 从 v0.5.1 起安装包用正式发布密钥签名，之后各版本可以直接覆盖安装。v0.5.0 及更早版本是调试密钥签名的，升级到 v0.5.1 要先卸载再装。
 
@@ -77,6 +77,8 @@ flutter run                   # 调试构建
 flutter test                  # 测试
 flutter build apk --release   # 正式包，需要发布签名，见下一节
 ```
+
+正式包是 `build/app/outputs/flutter-apk/EmbyPlayer_release.apk`。同目录的 `app-release.apk` 内容相同，是 Flutter 工具要求保留的原名，构建命令打印的也是它。
 
 ## 发布签名
 

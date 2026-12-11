@@ -25,6 +25,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 自动发现在局域网里找到的家里服务器地址。
 final lanBase = Uri.parse('http://192.168.2.29:8096');
 
+/// 测试环境里系统登记的版本号：一眼能看出它来自系统，不是代码里写死的。
+const testVersionName = '1.2.3';
+
 const homeServer = EmbyPublicServerInfo(
   serverName: 'Mac-mini',
   version: '4.10.0',
@@ -236,10 +239,11 @@ class HomeHarness {
         ...overrides,
       ],
     );
-    // 申请通知权限走原生通道；测试里没人应答的话，保存流程会一直等在那一步
+    // 申请通知权限、读版本号都走原生通道；测试里通知一律算已授权（没人应答的话，
+    // 保存流程会一直等在那一步），版本号给 [testVersionName]
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('embyplayer/system'),
-      (call) async => true,
+      (call) async => call.method == 'getVersionName' ? testVersionName : true,
     );
     // 读启动参数（LabLaunch）同样走原生通道，测试里给空参数
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

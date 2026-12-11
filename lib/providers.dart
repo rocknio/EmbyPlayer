@@ -16,6 +16,7 @@ import 'core/emby/emby_api.dart';
 import 'core/emby/transcode_guard.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/settings_service.dart';
+import 'core/system/app_info.dart';
 
 // 应用范围内的状态与服务。核心逻辑在 `core/` 里不依赖框架的类中，这里只做转接。
 
@@ -82,6 +83,11 @@ String _newDeviceId() {
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
+);
+
+/// 系统里登记的版本号；「关于」里显示它，不在代码里写死。
+final appVersionNameProvider = FutureProvider<String?>(
+  (_) => AppInfo.versionName(),
 );
 
 final openP2PNodeProvider = Provider<OpenP2PNode>(

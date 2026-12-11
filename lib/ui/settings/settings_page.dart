@@ -43,6 +43,7 @@ class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final node = ref.watch(nodeManagerProvider);
     final themeMode = ref.watch(appSettingsProvider.select((s) => s.themeMode));
+    final versionName = ref.watch(appVersionNameProvider).value;
     // 新的在前
     final events = node.events.reversed.toList(growable: false);
     final muted = Theme.of(context).textTheme.bodySmall
@@ -132,10 +133,10 @@ class SettingsPage extends ConsumerWidget {
               title: '关于',
               child: Column(
                 children: [
-                  const ListTile(
+                  ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('版本'),
-                    trailing: Text('0.5.0 · 观看模式'),
+                    title: const Text('版本'),
+                    trailing: Text('${versionName ?? '未知'} · 观看模式'),
                   ),
                   if (DevConfig.hasOpenP2pToken)
                     ListTile(

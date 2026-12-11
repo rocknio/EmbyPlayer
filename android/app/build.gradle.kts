@@ -80,3 +80,21 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Flutter 工具构建完只认 outputs/flutter-apk/app-release.apk 这个名字，改了它就找不到包；
+// 正式名字在旁边另存一份，分发和发布都拿这份。
+val flutterApkDir = layout.buildDirectory.dir("outputs/flutter-apk")
+val namedReleaseApk = tasks.register("namedReleaseApk") {
+    val built = flutterApkDir.map { it.file("app-release.apk") }
+    inputs.file(built).optional()
+    outputs.file(flutterApkDir.map { it.file("EmbyPlayer_release.apk") })
+    doLast {
+        val from = built.get().asFile
+        if (from.isFile) {
+            from.copyTo(File(from.parentFile, "EmbyPlayer_release.apk"), overwrite = true)
+        }
+    }
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(namedReleaseApk)
+}

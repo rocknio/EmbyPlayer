@@ -50,11 +50,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // 系统层的小事：通知权限。节点是前台服务，Android 13 起通知要用户授权才看得见
+        // 系统层的小事：通知权限、版本号。节点是前台服务，Android 13 起通知要用户授权才看得见
         systemChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_CHANNEL).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "requestNotifications" -> requestNotifications(result)
+                    "getVersionName" -> result.success(appVersionName())
                     else -> result.notImplemented()
                 }
             }
@@ -105,6 +106,14 @@ class MainActivity : FlutterActivity() {
         val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         notificationResult?.success(granted)
         notificationResult = null
+    }
+
+    /** 系统里登记的版本号（「设置 → 应用信息」显示的那个）；「关于」用它，不在代码里写死。 */
+    @Suppress("DEPRECATION")
+    private fun appVersionName(): String? = try {
+        packageManager.getPackageInfo(packageName, 0).versionName
+    } catch (_: Exception) {
+        null
     }
 
     /** 只取 `lab_` 前缀、且标准消息编解码器认得的基本类型，免得把系统塞进来的复杂数据带过通道。 */
